@@ -1,29 +1,46 @@
-import { useState } from 'react';
-import type { GlobalLedger, UserProfile, ModalState, FoodModalState, Goal, Entry, SavingsEntry, DebtEntry, FoodEntry } from '../types';
+import { useCallback, useState } from 'react';
+import type { GlobalLedger, UserProfile, ModalState, FoodModalState, Goal, Entry, SavingsEntry, DebtEntry, FoodEntry, RecurringFrequency } from '../types';
 import { calculateMonthlySavingsInterest, calculateDailyDebtInterest, getDaysBetweenDates, FALLBACK_DEBT_ACCRUAL_DAYS } from '../utils/dataEngine';
 import { 
   useCurrentUserEffect, 
   useTrackingEngineEffect, 
   useSaveLedgerEffect, 
-  useRecurringInjectorEffect,
   useSavingsCarryoverEffect,
   useGoalCarryoverEffect,
   useDebtCarryoverEffect
 } from '../useEffects/useLedgerDataEffects';
+import { useRecurringEntriesEffect } from '../useEffects/useRecurringEntriesEffect';
 
 export const useLedgerData = (currentUser: UserProfile | null) => {
   const [ledger, setLedger] = useState<GlobalLedger>({});
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth() + 1);
+  // The budget cycle resolved at login (including the post-payday rollover). currentYear/Month
+  // follow whatever month the user browses to; this is where the dashboard returns to.
+  const [homePeriod, setHomePeriod] = useState(() => ({ year: new Date().getFullYear(), month: new Date().getMonth() + 1 }));
+
+  // Stable identities matter: useCurrentUserEffect lists these setters as dependencies.
+  const setHomeYear = useCallback((year: number) => {
+    setCurrentYear(year);
+    setHomePeriod((prev) => ({ ...prev, year }));
+  }, []);
+  const setHomeMonth = useCallback((month: number) => {
+    setCurrentMonth(month);
+    setHomePeriod((prev) => ({ ...prev, month }));
+  }, []);
+  const goToCurrentMonth = useCallback(() => {
+    setCurrentYear(homePeriod.year);
+    setCurrentMonth(homePeriod.month);
+  }, [homePeriod]);
 
   const activeMonthKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
 
   // Custom Named Effects
-  useCurrentUserEffect(currentUser, setLedger, setCurrentYear, setCurrentMonth);
+  useCurrentUserEffect(currentUser, setLedger, setHomeYear, setHomeMonth);
   useTrackingEngineEffect(ledger);
   useSaveLedgerEffect(ledger, currentUser);
-  useRecurringInjectorEffect(currentUser, ledger, currentYear, currentMonth, activeMonthKey, setLedger);
-  useSavingsCarryoverEffect(currentUser, ledger, currentYear, currentMonth, activeMonthKey, setLedger);
+  useRecurringEntriesEffect(currentUser, ledger, activeMonthKey, setLedger);
+  useSavingsCarryoverEffect(currentUser, ledger, activeMonthKey, setLedger);
   useGoalCarryoverEffect(currentUser, ledger, currentYear, currentMonth, activeMonthKey, setLedger);
   useDebtCarryoverEffect(currentUser, ledger, currentYear, currentMonth, activeMonthKey, setLedger);
 
@@ -85,7 +102,14 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
       const bladeId = modal.bladeId as 'inflows' | 'outflows';
       const entryToSave: Entry = {
         id: modal.mode === 'add' ? Date.now().toString() : modal.id!, name: modal.name, expected: parseFloat(modal.expected) || 0, actual: parseFloat(modal.actual) || 0,
-        category: modal.category || undefined, ...(bladeId === 'outflows' && { tag: modal.tag })
+        category: modal.category || undefined, ...(bladeId === 'outflows' && { tag: modal.tag }),
+        isRecurring: !!modal.isRecurring,
+        ...(bladeId === 'inflows' && modal.isRecurring && {
+          recurringProfile: {
+            frequency: (modal.recurringFreq || 'monthly_last_day') as RecurringFrequency,
+            ...(modal.recurringFreq === 'fortnightly' && { fortnightStartWeek: (modal.fortnightStartWeek === 2 ? 2 : 1) as 1 | 2 })
+          }
+        })
       };
       setLedger((prev) => {
         const monthData = prev[activeMonthKey] || { data: { inflows: [], outflows: [], savings: [], debt: [] }, goals: [], food: [] };
@@ -158,5 +182,5 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     });
   };
 
-  return { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere };
+  return { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, goToCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere };
 };

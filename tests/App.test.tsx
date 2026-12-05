@@ -51,6 +51,10 @@ jest.mock('../src/context/AppStateContext', () => ({
         actualPayment: 30, interestAccrued: 3, category: 'Debt', paymentDate: '2026-04-30',
         isRecurringContribution: true, isFixedInterestRate: true
       })}>edit entry</button>
+      <button onClick={() => value.openEditEntry('inflows', {
+        id: 'pay', name: 'Salary', actual: 2000, isRecurring: true,
+        recurringProfile: { frequency: 'fortnightly', fortnightStartWeek: 2 }
+      })}>edit income</button>
       <button onClick={() => value.openEditFood({
         id: 'food', category: 'Coffee', store: 'Cafe', item: 'Latte',
         method: 'Credit', price: 4.5, date: '2026-05-01'
@@ -103,6 +107,7 @@ const ledgerState = {
   setCurrentYear: jest.fn(),
   currentMonth: 5,
   setCurrentMonth: jest.fn(),
+  goToCurrentMonth: jest.fn(),
   activeMonthKey: '2026-05',
   activeGoals: [],
   activeFood: [],
@@ -199,6 +204,7 @@ describe('App', () => {
     expect(rendered.container.querySelector('[data-testid="view"]')?.textContent).toBe('year');
     clickByText(rendered.container, 'dashboard');
     expect(rendered.container.querySelector('[data-testid="view"]')?.textContent).toBe('dashboard');
+    expect(ledgerState.goToCurrentMonth).toHaveBeenCalledTimes(1);
     clickByText(rendered.container, 'add');
     expect(rendered.container.querySelector('[data-testid="entry-open"]')?.textContent).toBe('true');
   });
@@ -242,6 +248,16 @@ describe('App', () => {
 
     clickByText(rendered.container, 'edit goal');
     expect(rendered.container.querySelector('[data-testid="entry-state"]')?.textContent).toContain('"targetAmount":"10000"');
+  });
+
+  it('reloads the recurring income settings when editing an inflow', () => {
+    const rendered = renderApp();
+    root = rendered.root;
+    clickByText(rendered.container, 'edit income');
+    const state = JSON.parse(rendered.container.querySelector('[data-testid="entry-state"]')!.textContent!);
+    expect(state).toEqual(expect.objectContaining({
+      isRecurring: true, recurringFreq: 'fortnightly', fortnightStartWeek: 2
+    }));
   });
 
   it('clears add forms after save while leaving them open for rapid entry', () => {

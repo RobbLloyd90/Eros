@@ -4,14 +4,22 @@ import { useLedgerData } from '../../src/hooks/useLedgerData';
 import type { FoodModalState, GlobalLedger, ModalState, UserProfile } from '../../src/types';
 
 let capturedSetLedger: React.Dispatch<React.SetStateAction<GlobalLedger>>;
+let capturedSetHomeYear: (year: number) => void;
+let capturedSetHomeMonth: (month: number) => void;
 jest.mock('../../src/useEffects/useLedgerDataEffects', () => ({
-  useCurrentUserEffect: jest.fn((_user, setLedger) => { capturedSetLedger = setLedger; }),
+  useCurrentUserEffect: jest.fn((_user, setLedger, setYear, setMonth) => {
+    capturedSetLedger = setLedger;
+    capturedSetHomeYear = setYear;
+    capturedSetHomeMonth = setMonth;
+  }),
   useTrackingEngineEffect: jest.fn(),
   useSaveLedgerEffect: jest.fn(),
-  useRecurringInjectorEffect: jest.fn(),
   useSavingsCarryoverEffect: jest.fn(),
   useGoalCarryoverEffect: jest.fn(),
   useDebtCarryoverEffect: jest.fn()
+}));
+jest.mock('../../src/useEffects/useRecurringEntriesEffect', () => ({
+  useRecurringEntriesEffect: jest.fn()
 }));
 
 const user: UserProfile = {
@@ -114,6 +122,30 @@ describe('useLedgerData', () => {
     expect(result.activeData.outflows).toEqual([{ id: 'rent', name: 'Rent' }]);
   });
 
+  it('returns to the login-resolved month after browsing other months', () => {
+    act(() => {
+      capturedSetHomeYear(2026);
+      capturedSetHomeMonth(6);
+    });
+    expect(result.activeMonthKey).toBe('2026-06');
+
+    act(() => {
+      result.setCurrentYear(2025);
+      result.setCurrentMonth(11);
+    });
+    expect(result.activeMonthKey).toBe('2025-11');
+
+    act(() => result.goToCurrentMonth());
+    expect(result.activeMonthKey).toBe('2026-06');
+  });
+
+  it('keeps the login setters stable so the user effect does not re-run each render', () => {
+    const [setYear, setMonth] = [capturedSetHomeYear, capturedSetHomeMonth];
+    act(() => result.setCurrentMonth(2));
+    expect(capturedSetHomeYear).toBe(setYear);
+    expect(capturedSetHomeMonth).toBe(setMonth);
+  });
+
   it('ignores modal saves with no name', () => {
     const before = result.ledger;
     act(() => result.handleModalSave(modal({ name: '' })));
@@ -176,7 +208,7 @@ describe('useLedgerData', () => {
       name: 'Pay', bladeId: 'inflows', expected: '100', actual: '90', category: ''
     })));
     expect(result.activeData.inflows[0]).toEqual({
-      id: '1778846400000', name: 'Pay', expected: 100, actual: 90, category: undefined
+      id: '1778846400000', name: 'Pay', expected: 100, actual: 90, category: undefined, isRecurring: false
     });
     act(() => result.handleModalSave(modal({
       name: 'Rent', bladeId: 'outflows', expected: 'bad', actual: '', category: 'Home', tag: 'fixed'
@@ -186,6 +218,49 @@ describe('useLedgerData', () => {
       mode: 'edit', id: '1778846400000', name: 'Wages', bladeId: 'inflows'
     })));
     expect(result.activeData.inflows).toEqual([expect.objectContaining({ name: 'Wages' })]);
+  });
+
+  it('persists the recurring income flag and pay-cycle profile', () => {
+    act(() => result.handleModalSave(modal({
+      name: 'Salary', isRecurring: true, recurringFreq: 'fortnightly', fortnightStartWeek: 2
+    })));
+    expect(result.activeData.inflows[0]).toEqual(expect.objectContaining({
+      isRecurring: true, recurringProfile: { frequency: 'fortnightly', fortnightStartWeek: 2 }
+    }));
+
+    act(() => result.handleModalSave(modal({ name: 'Bonus', isRecurring: true })));
+    expect(result.activeData.inflows[1]).toEqual(expect.objectContaining({
+      isRecurring: true, recurringProfile: { frequency: 'monthly_last_day' }
+    }));
+  });
+
+  it('persists the repeat-monthly flag on outgoings without a pay-cycle profile', () => {
+    act(() => result.handleModalSave(modal({
+      bladeId: 'outflows', name: 'Rent', actual: '900', isRecurring: true, recurringFreq: 'weekly'
+    })));
+    expect(result.activeData.outflows[0]).toEqual(expect.objectContaining({ name: 'Rent', isRecurring: true }));
+    expect(result.activeData.outflows[0]).not.toHaveProperty('recurringProfile');
+  });
+
+  it('editing or un-recurring income in a later month leaves earlier months untouched', () => {
+    const salary = {
+      id: 'pay', name: 'Salary', expected: 2000, actual: 2000, isRecurring: true,
+      recurringProfile: { frequency: 'monthly_last_day' as const }
+    };
+    const april = emptyMonth(), may = emptyMonth();
+    april.data.inflows.push(salary);
+    may.data.inflows.push({ ...salary });
+    seed({ '2026-04': april, '2026-05': may });
+
+    act(() => result.handleModalSave(modal({
+      mode: 'edit', id: 'pay', name: 'Salary', expected: '2500', actual: '2500', isRecurring: false
+    })));
+
+    expect(result.ledger['2026-04'].data.inflows).toEqual([salary]);
+    expect(result.activeData.inflows).toEqual([expect.objectContaining({
+      id: 'pay', actual: 2500, isRecurring: false
+    })]);
+    expect(result.activeData.inflows[0]).not.toHaveProperty('recurringProfile');
   });
 
   it('validates, adds, defaults, and edits food entries', () => {

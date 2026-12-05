@@ -15,7 +15,7 @@ import { LockScreen } from './components/LockScreen';
 
 const MainApp = () => {
   const { currentUser, updateTheme, updateCharts } = useAuth();
-  const { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere } = useLedgerData(currentUser);
+  const { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, goToCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere } = useLedgerData(currentUser);
 
   const [theme, setTheme] = useState<ThemeType>(currentUser?.theme || 'aero_g3');
   const [view, setView] = useState<AppView>('dashboard');
@@ -76,7 +76,10 @@ const MainApp = () => {
         isRecurringContribution: false,
         isFixedInterestRate: false,
         paymentDate: '',
-        previousPaymentDate: ''
+        previousPaymentDate: '',
+        isRecurring: false,
+        recurringFreq: undefined,
+        fortnightStartWeek: undefined
       }));
     }
   };
@@ -106,7 +109,10 @@ const MainApp = () => {
       isRecurringContribution: e.isRecurringContribution || false,
       isFixedInterestRate: e.isFixedInterestRate || false,
       paymentDate: e.paymentDate || '',
-      previousPaymentDate: e.paymentDate || ''
+      previousPaymentDate: e.paymentDate || '',
+      isRecurring: !!e.isRecurring,
+      recurringFreq: e.recurringProfile?.frequency,
+      fortnightStartWeek: e.recurringProfile?.fortnightStartWeek
     }));
   };
 
@@ -155,7 +161,10 @@ const MainApp = () => {
         isRecurringContribution: false,
         isFixedInterestRate: false,
         paymentDate: '',
-        previousPaymentDate: ''
+        previousPaymentDate: '',
+        isRecurring: false,
+        recurringFreq: undefined,
+        fortnightStartWeek: undefined
       }));
     }
   };
@@ -251,7 +260,7 @@ const MainApp = () => {
           currentView={view as any}
           currentYear={currentYear}
           currentMonth={currentMonth}
-          onBackToDashboard={() => setView('dashboard')}
+          onBackToDashboard={() => { goToCurrentMonth(); setView('dashboard'); }}
           onBackToYear={() => setView('year')}
           onNavigateToSettings={() => setView('settings')}
           openAddModal={handleOpenAddModal}

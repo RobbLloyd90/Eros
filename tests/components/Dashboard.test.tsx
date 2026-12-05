@@ -99,6 +99,13 @@ describe('Dashboard', () => {
     expect(rendered.container.textContent).toContain('£75.00');
   });
 
+  it('labels the card with the same month its totals come from, not the wall clock', () => {
+    const rendered = renderDashboard(buildState({ currentMonth: 6 }));
+    root = rendered.root;
+    expect(rendered.container.textContent).toContain("JUN '26");
+    expect(rendered.container.textContent).not.toContain("MAY '26");
+  });
+
   it('renders safe zero totals when the selected month is absent', () => {
     const rendered = renderDashboard(buildState({ ledger: {} }));
     root = rendered.root;

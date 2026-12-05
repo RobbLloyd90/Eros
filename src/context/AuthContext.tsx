@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState } from 'react';
 import { db } from '../storage/database';
 import { WebAuthnAPI } from '../utils/webauthn';
 import { useLoadUsersEffect } from '../useEffects/useAuthEffects';
-import type { UserProfile, ThemeType, ChartConfig, ExportedUserData } from '../types';
+import type { UserProfile, ThemeType, ChartConfig, ExportedUserData, CategoryScope } from '../types';
 
 interface AuthContextType {
   users: Record<string, UserProfile>;
@@ -18,6 +18,7 @@ interface AuthContextType {
   removeBiometrics: () => void;
   updateTheme: (theme: ThemeType) => void;
   updateCharts: (charts: ChartConfig[]) => void;
+  updateCustomCategories: (scope: CategoryScope, categories: string[]) => void;
   exportUserData: (userId: string) => ExportedUserData;
   importUserData: (payload: unknown) => UserProfile;
 }
@@ -158,6 +159,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(updatedUser);
   };
 
+  const updateCustomCategories = (scope: CategoryScope, categories: string[]) => {
+    if (!currentUser) return;
+    const updatedUser = { ...currentUser, customCategories: { ...currentUser.customCategories, [scope]: categories } };
+    db.saveUser(updatedUser);
+    setUsers(db.getUsers());
+    setCurrentUser(updatedUser);
+  };
+
   const exportUserData = (userId: string) => db.exportUser(userId);
 
   const importUserData = (payload: unknown) => {
@@ -182,6 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeBiometrics,
         updateTheme,
         updateCharts,
+        updateCustomCategories,
         exportUserData,
         importUserData
       }}

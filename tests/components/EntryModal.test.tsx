@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { EntryModal } from '../../src/components/EntryModal';
 import type { ModalState } from '../../src/types';
 
+jest.mock('../../src/hooks/useCustomCategories', () => ({
+  useCustomCategories: () => ({ presets: ['Housing'], categories: [], addCategory: jest.fn(), removeCategory: jest.fn() })
+}));
+
 const base: ModalState = {
   isOpen: true, mode: 'add', isGoal: false, bladeId: 'outflows', id: null, name: '', tag: 'fixed',
   targetAmount: '', targetDate: '', linkedSavings: [], expected: '', actual: '', interestRate: '',
@@ -12,7 +16,7 @@ const base: ModalState = {
 const renderModal = (overrides: Partial<ModalState> = {}) => {
   const modal = { ...base, ...overrides }, setModal = jest.fn(), handleModalSave = jest.fn();
   const container = document.createElement('div');
-  act(() => createRoot(container).render(<EntryModal modal={modal} setModal={setModal} theme="cybercore" isLight={false} savingsData={[{ id: 's1', name: 'ISA' }]} tStyle={{ colors: { modalBg: '#111', primary: '#fff', secondary: '#aaa', metricBg: '#222', pos: '#0f0' } }} handleModalSave={handleModalSave} />));
+  act(() => createRoot(container).render(<EntryModal modal={modal} setModal={setModal} theme="cybercore" isLight={false} savingsData={[{ id: 's1', name: 'ISA' }]} tStyle={{ colors: { modalBg: '#111', primary: '#fff', secondary: '#aaa', metricBg: '#222', pos: '#0f0', neg: '#f00' } }} handleModalSave={handleModalSave} />));
   return { container, modal, setModal, handleModalSave };
 };
 const labels = (container: HTMLElement) => container.textContent || '';
@@ -53,6 +57,13 @@ describe('EntryModal', () => {
     expect((container.querySelector('#entry-name') as HTMLInputElement).disabled).toBe(true);
     expect((container.querySelector('#entry-actual') as HTMLInputElement).disabled).toBe(true);
     expect(labels(container)).toContain('ACTUAL (LINKED)');
+    expect(labels(container)).not.toContain('REPEAT EVERY MONTH');
+  });
+
+  it('offers repeat-monthly only for outgoings', () => {
+    expect(labels(renderModal({ bladeId: 'outflows' }).container)).toContain('REPEAT EVERY MONTH');
+    expect(labels(renderModal({ bladeId: 'inflows' }).container)).not.toContain('REPEAT EVERY MONTH');
+    expect(labels(renderModal({ bladeId: 'savings' }).container)).not.toContain('REPEAT EVERY MONTH');
   });
 
   it('wires name, save, and close without adding nonexistent local validation', () => {

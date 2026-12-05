@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { db } from '../storage/database';
 import { getLastWorkingDayOfMonth, getLastWorkingFridayOfMonth, calculateMonthlySavingsInterest, calculateDailyDebtInterest, getDaysBetweenDates, addOneMonthPreservingCadence, FALLBACK_DEBT_ACCRUAL_DAYS } from '../utils/dataEngine';
 import type { GlobalLedger, UserProfile, SavingsEntry, DebtEntry, Goal } from '../types';
+import { getPreviousMonthKey } from './useRecurringEntriesEffect';
 
 /**
  * Initializes the ledger data for the current user and handles the rollover 
@@ -11,8 +12,8 @@ import type { GlobalLedger, UserProfile, SavingsEntry, DebtEntry, Goal } from '.
 export function useCurrentUserEffect(
   currentUser: UserProfile | null,
   setLedger: React.Dispatch<React.SetStateAction<GlobalLedger>>,
-  setCurrentYear: React.Dispatch<React.SetStateAction<number>>,
-  setCurrentMonth: React.Dispatch<React.SetStateAction<number>>
+  setCurrentYear: (year: number) => void,
+  setCurrentMonth: (month: number) => void
 ) {
   useEffect(() => {
     if (currentUser) {
@@ -98,92 +99,26 @@ export function useSaveLedgerEffect(
 }
 
 /**
- * Checks the previous month for recurring inflows and automatically 
- * injects them into the current active month if they are missing.
- */
-export function useRecurringInjectorEffect(
-  currentUser: UserProfile | null,
-  ledger: GlobalLedger,
-  currentYear: number,
-  currentMonth: number,
-  activeMonthKey: string,
-  setLedger: React.Dispatch<React.SetStateAction<GlobalLedger>>
-) {
-  useEffect(() => {
-    if (!currentUser || Object.keys(ledger).length === 0) return;
-
-    let prevMonth = currentMonth - 1;
-    let prevYear = currentYear;
-    if (prevMonth === 0) {
-      prevMonth = 12;
-      prevYear -= 1;
-    }
-    const prevMonthKey = `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
-
-    if (ledger[prevMonthKey]) {
-      const prevInflows = ledger[prevMonthKey].data.inflows || [];
-      const recurringInflows = prevInflows.filter(entry => entry.isRecurring);
-
-      if (recurringInflows.length > 0) {
-        const currentMonthData = ledger[activeMonthKey] || { data: { inflows: [], outflows: [], savings: [], debt: [] }, goals: [], food: [] };
-        const currentInflows = currentMonthData.data.inflows || [];
-        const removedIds = new Set([...(currentMonthData.removedIds || []), ...(ledger[prevMonthKey].removedIds || [])]);
-
-        // Check if the recurring items from last month are MISSING in the current month (same id = same identity)
-        // and haven't been explicitly removed (tombstoned) as of this month.
-        const missingRecurring = recurringInflows.filter(prevEntry => 
-          !currentInflows.some(currEntry => currEntry.id === prevEntry.id) && !removedIds.has(prevEntry.id)
-        );
-
-        if (missingRecurring.length > 0) {
-          console.log(`[INJECTOR] Found ${missingRecurring.length} missing recurring inflows. Injecting into ${activeMonthKey}...`);
-
-          const clonedInflows = missingRecurring.map(entry => ({ ...entry }));
-
-          setLedger(prev => ({
-            ...prev,
-            [activeMonthKey]: {
-              ...currentMonthData,
-              data: { 
-                ...currentMonthData.data, 
-                inflows: [...currentInflows, ...clonedInflows] 
-              },
-              removedIds: Array.from(removedIds)
-            }
-          }));
-        }
-      }
-    }
-  }, [currentYear, currentMonth, ledger, activeMonthKey, currentUser, setLedger]);
-}
-
-/**
  * Rolls each savings account's ending balance forward into the next month it's viewed
  * (identity + id are preserved so Goal.linkedSavings keeps pointing at the same account).
  * Contribution only carries forward if the account has "recurring contribution" enabled;
  * interest earned resets to 0 unless "fixed interest rate" is enabled, in which case it's
- * recalculated from the new starting balance.
+ * recalculated from the new starting balance. Like recurring entries, it reads the latest earlier
+ * month with data, so unticking "recurring contribution" stops future contributions only.
  */
 export function useSavingsCarryoverEffect(
   currentUser: UserProfile | null,
   ledger: GlobalLedger,
-  currentYear: number,
-  currentMonth: number,
   activeMonthKey: string,
   setLedger: React.Dispatch<React.SetStateAction<GlobalLedger>>
 ) {
   useEffect(() => {
     if (!currentUser || Object.keys(ledger).length === 0) return;
 
-    let prevMonth = currentMonth - 1;
-    let prevYear = currentYear;
-    if (prevMonth === 0) {
-      prevMonth = 12;
-      prevYear -= 1;
-    }
-    const prevMonthKey = `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
+    const prevMonthKey = getPreviousMonthKey(ledger, activeMonthKey);
+    if (!prevMonthKey) return;
 
-    const prevSavings = ledger[prevMonthKey]?.data.savings || [];
+    const prevSavings = ledger[prevMonthKey].data.savings || [];
     if (prevSavings.length === 0) return;
 
     const currentMonthData = ledger[activeMonthKey] || { data: { inflows: [], outflows: [], savings: [], debt: [] }, goals: [], food: [] };
@@ -223,7 +158,7 @@ export function useSavingsCarryoverEffect(
         }
       }));
     }
-  }, [currentYear, currentMonth, ledger, activeMonthKey, currentUser, setLedger]);
+  }, [ledger, activeMonthKey, currentUser, setLedger]);
 }
 
 /**

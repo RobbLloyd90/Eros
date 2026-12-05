@@ -109,7 +109,7 @@ export const Dashboard: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <Calendar size={24} color={tStyle.colors.pos} style={{ opacity: 0.8 }} />
             <div style={{ fontSize: '20px', fontWeight: 'bold', color: tStyle.colors.primary, fontFamily: getLabelFontFamily(theme) }}>
-              {MONTH_NAMES[new Date().getMonth()].slice(0,3)} '{String(currentYear).slice(-2)}
+              {MONTH_NAMES[currentMonth - 1].slice(0,3)} '{String(currentYear).slice(-2)}
             </div>
           </div>
           

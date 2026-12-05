@@ -5,6 +5,7 @@ import { BLADE_CONFIG } from '../config';
 import { ModalBackdrop } from './ModalBackdrop';
 import { CategoryPicker } from './entryModal/CategoryPicker';
 import { RecurringIncomeSection } from './entryModal/RecurringIncomeSection';
+import { RecurringOutgoingSection } from './entryModal/RecurringOutgoingSection';
 import { SavingsSection } from './entryModal/SavingsSection';
 import { DebtSection } from './entryModal/DebtSection';
 import { GoalSection } from './entryModal/GoalSection';
@@ -104,7 +105,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
         {/* DYNAMIC CATEGORY PICKER (Only showing for flow engines) */}
         {(modal.bladeId === 'inflows' || modal.bladeId === 'outflows') && !modal.isGoal && (
-          <CategoryPicker modal={modal} setModal={setModal} inputStyle={inputStyle} labelStyle={labelStyle} />
+          <CategoryPicker key={modal.bladeId} modal={modal} setModal={setModal} inputStyle={inputStyle} labelStyle={labelStyle as React.CSSProperties} tStyle={tStyle} />
         )}
 
         {/* --- RECURRING INCOME UI --- */}
@@ -118,6 +119,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             inputStyle={inputStyle}
             labelStyle={labelStyle}
           />
+        )}
+
+        {modal.bladeId === 'outflows' && !modal.isGoal && !isLinkedFoodEntry && (
+          <RecurringOutgoingSection modal={modal} setModal={setModal} isLight={isLight} tStyle={tStyle} labelStyle={labelStyle} />
         )}
 
         {/* SAVINGS UI */}

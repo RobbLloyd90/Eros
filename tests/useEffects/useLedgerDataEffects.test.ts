@@ -5,7 +5,6 @@ import {
   useCurrentUserEffect,
   useDebtCarryoverEffect,
   useGoalCarryoverEffect,
-  useRecurringInjectorEffect,
   useSaveLedgerEffect,
   useSavingsCarryoverEffect,
   useTrackingEngineEffect
@@ -147,34 +146,6 @@ describe('useLedgerDataEffects', () => {
   });
 
   describe('carryover effects', () => {
-    it('injects only missing recurring inflows as cloned entries across a year boundary', () => {
-      const december = emptyMonth();
-      const recurring = { id: 'salary', name: 'Salary', isRecurring: true };
-      december.data.inflows.push(recurring, { id: 'bonus', name: 'Bonus' });
-      const january = emptyMonth();
-      const ledger = { '2025-12': december, '2026-01': january };
-      const setter = jest.fn();
-      mount(() => useRecurringInjectorEffect(user, ledger, 2026, 1, '2026-01', setter));
-      const next = applyUpdate(setter, ledger);
-      expect(next['2026-01'].data.inflows).toEqual([recurring]);
-      expect(next['2026-01'].data.inflows[0]).not.toBe(recurring);
-    });
-
-    it('does not inject duplicates, non-recurring entries, or tombstoned inflows', () => {
-      const previous = emptyMonth();
-      previous.data.inflows.push(
-        { id: 'existing', name: 'Existing', isRecurring: true },
-        { id: 'removed', name: 'Removed', isRecurring: true }
-      );
-      previous.removedIds = ['removed'];
-      const current = emptyMonth();
-      current.data.inflows.push({ id: 'existing', name: 'Existing', isRecurring: true });
-      const setter = jest.fn();
-      const ledger = { '2026-04': previous, '2026-05': current };
-      mount(() => useRecurringInjectorEffect(user, ledger, 2026, 5, '2026-05', setter));
-      expect(setter).not.toHaveBeenCalled();
-    });
-
     it('rolls savings balances, recurring contributions, and fixed interest', () => {
       const previous = emptyMonth();
       previous.data.savings.push(
@@ -183,12 +154,27 @@ describe('useLedgerDataEffects', () => {
       );
       const ledger = { '2026-04': previous };
       const setter = jest.fn();
-      mount(() => useSavingsCarryoverEffect(user, ledger, 2026, 5, '2026-05', setter));
+      mount(() => useSavingsCarryoverEffect(user, ledger, '2026-05', setter));
       const savings = applyUpdate(setter, ledger)['2026-05'].data.savings;
       expect(savings).toEqual([
         expect.objectContaining({ id: 'fixed', currentBalance: 1110, contribution: 100, interestEarned: 11.1 }),
         expect.objectContaining({ id: 'manual', currentBalance: 57, contribution: 0, interestEarned: 0 })
       ]);
+    });
+
+    it('rolls savings across skipped months and stops contributions once unticked', () => {
+      const february = emptyMonth(), march = emptyMonth();
+      february.data.savings.push({ id: 's', name: 'ISA', currentBalance: 100, contribution: 50, isRecurringContribution: true });
+      march.data.savings.push({ id: 's', name: 'ISA', currentBalance: 150, contribution: 50, isRecurringContribution: false });
+      const ledger = { '2026-02': february, '2026-03': march };
+      const setter = jest.fn();
+      mount(() => useSavingsCarryoverEffect(user, ledger, '2026-06', setter));
+      const next = applyUpdate(setter, ledger);
+      expect(next['2026-06'].data.savings).toEqual([
+        expect.objectContaining({ id: 's', currentBalance: 200, contribution: 0 })
+      ]);
+      expect(next['2026-02']).toBe(february);
+      expect(next['2026-03']).toBe(march);
     });
 
     it('carries goals as clones while preserving existing goals', () => {
@@ -214,7 +200,7 @@ describe('useLedgerDataEffects', () => {
       const setters = [jest.fn(), jest.fn(), jest.fn()];
 
       function JanuaryCarryovers() {
-        useSavingsCarryoverEffect(user, ledger, 2026, 1, '2026-01', setters[0]);
+        useSavingsCarryoverEffect(user, ledger, '2026-01', setters[0]);
         useGoalCarryoverEffect(user, ledger, 2026, 1, '2026-01', setters[1]);
         useDebtCarryoverEffect(user, ledger, 2026, 1, '2026-01', setters[2]);
         return null;
@@ -255,9 +241,14 @@ describe('useLedgerDataEffects', () => {
       }));
     });
 
+    it('does nothing for savings carryover without a user or earlier month', () => {
+      const setter = jest.fn();
+      mount(() => useSavingsCarryoverEffect(null, {}, '2026-05', setter));
+      mount(() => useSavingsCarryoverEffect(user, { '2026-06': emptyMonth() }, '2026-05', setter));
+      expect(setter).not.toHaveBeenCalled();
+    });
+
     it.each([
-      ['recurring', useRecurringInjectorEffect],
-      ['savings', useSavingsCarryoverEffect],
       ['goals', useGoalCarryoverEffect],
       ['debt', useDebtCarryoverEffect]
     ] as const)('does nothing for %s carryover without a user or ledger', (_name, hook) => {
@@ -268,18 +259,16 @@ describe('useLedgerDataEffects', () => {
 
     it('respects current-month tombstones for every carryover type', () => {
       const previous = emptyMonth();
-      previous.data.inflows.push({ id: 'x', name: 'Pay', isRecurring: true });
       previous.data.savings.push({ id: 'x', name: 'Save' });
       previous.data.debt.push({ id: 'x', name: 'Debt' });
       previous.goals.push({ id: 'x', name: 'Goal', targetAmount: 1, targetDate: '2026-12', linkedSavings: [] });
       const current = { ...emptyMonth(), removedIds: ['x'] };
       const ledger = { '2026-04': previous, '2026-05': current };
-      const setters = [jest.fn(), jest.fn(), jest.fn(), jest.fn()];
+      const setters = [jest.fn(), jest.fn(), jest.fn()];
       mount(() => {
-        useRecurringInjectorEffect(user, ledger, 2026, 5, '2026-05', setters[0]);
-        useSavingsCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[1]);
-        useGoalCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[2]);
-        useDebtCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[3]);
+        useSavingsCarryoverEffect(user, ledger, '2026-05', setters[0]);
+        useGoalCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[1]);
+        useDebtCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[2]);
       });
       setters.forEach((setter) => expect(setter).not.toHaveBeenCalled());
     });

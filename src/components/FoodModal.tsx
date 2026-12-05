@@ -1,10 +1,11 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import type { ThemeType, FoodModalState } from '../types';
 import { ModalBackdrop } from './ModalBackdrop';
 import { getInputStyle, getLabelStyle, getPrimaryButtonStyle } from '../utils/formStyles';
 import { getLabelFontFamily } from '../utils/themeUtils';
+import { useCustomCategories } from '../hooks/useCustomCategories';
+import { CustomCategoryPicker } from './CustomCategoryPicker';
 
 interface FoodModalProps {
   modal: FoodModalState;
@@ -15,23 +16,10 @@ interface FoodModalProps {
   handleSave: () => void;
 }
 
-const DEFAULT_CATEGORIES = ['Food', 'Drink', 'Alcohol', 'Coffee', 'Snack'];
-
 export const FoodModal: React.FC<FoodModalProps> = ({ modal, setModal, theme, tStyle, isLight, handleSave }) => {
+  const { presets, categories, addCategory, removeCategory } = useCustomCategories('food');
   const inputStyle = getInputStyle(tStyle, theme, isLight);
   const labelStyle = getLabelStyle(tStyle, theme);
-
-  const isCustomCategory = modal.category !== '' && !DEFAULT_CATEGORIES.includes(modal.category);
-  const selectValue = isCustomCategory ? 'Custom' : modal.category;
-
-  const handleCategorySelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    if (val === 'Custom') {
-      setModal({ ...modal, category: '' });
-    } else {
-      setModal({ ...modal, category: val });
-    }
-  };
 
   return (
     <ModalBackdrop isOpen={modal.isOpen} isLight={isLight} tStyle={tStyle}>
@@ -74,36 +62,19 @@ export const FoodModal: React.FC<FoodModalProps> = ({ modal, setModal, theme, tS
           maxHeight: '70vh'
         }}
       >
-        <div>
-          <label htmlFor="food-category" style={labelStyle as any}>CATEGORY</label>
-          <select
-            id="food-category"
-            style={{ ...inputStyle, marginBottom: isCustomCategory ? '8px' : '0' }}
-            value={selectValue}
-            onChange={handleCategorySelect}
-          >
-            <option value="" disabled>
-              Select a category...
-            </option>
-            {DEFAULT_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-            <option value="Custom">+ Add New Category...</option>
-          </select>
-          {isCustomCategory && (
-            <motion.input
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              style={inputStyle}
-              placeholder="Type custom category..."
-              value={modal.category}
-              onChange={(e) => setModal({ ...modal, category: e.target.value })}
-              autoFocus
-            />
-          )}
-        </div>
+        <CustomCategoryPicker
+          id="food-category"
+          label="CATEGORY"
+          value={modal.category}
+          presets={presets}
+          customCategories={categories}
+          onSelect={(category) => setModal((prev) => ({ ...prev, category }))}
+          onAddCategory={addCategory}
+          onRemoveCategory={removeCategory}
+          inputStyle={inputStyle}
+          labelStyle={labelStyle as React.CSSProperties}
+          tStyle={tStyle}
+        />
 
         <div>
           <label htmlFor="food-store" style={labelStyle as any}>STORE NAME</label>

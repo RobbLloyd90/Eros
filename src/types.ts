@@ -77,6 +77,8 @@ export type MonthlyLedger = {
 };
 export type GlobalLedger = Record<string, MonthlyLedger>;
 
+export type CategoryScope = 'food' | 'inflows' | 'outflows';
+
 export type ThemeType = 'bondi' | 'cybercore' | 'softtech' | 'aero_g3' | 'nothing_os' | 'nothing_glow';
 
 export type ModalState = {
@@ -123,6 +125,8 @@ export type UserProfile = {
   theme: ThemeType;
   fidoCredential?: any | null; 
   charts?: ChartConfig[];
+  // User-created categories per picker; removing one hides it without touching existing entries.
+  customCategories?: Partial<Record<CategoryScope, string[]>>;
   createdAt: string;
 };
 

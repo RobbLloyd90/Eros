@@ -200,7 +200,7 @@ describe('AuthContext', () => {
     expect(auth.currentUser).toBeNull();
   });
 
-  it('updates theme and charts when logged in and no-ops when logged out', () => {
+  it('updates theme, charts, and custom categories when logged in and no-ops when logged out', () => {
     mount();
     act(() => { auth.loginWithPin('u1', '2468'); });
     const charts = [{ id: 'c', title: 'Food', type: 'pie' as const, source: 'food' as const }];
@@ -208,11 +208,19 @@ describe('AuthContext', () => {
     expect(auth.currentUser?.theme).toBe('softtech');
     act(() => auth.updateCharts(charts));
     expect(auth.currentUser?.charts).toBe(charts);
+    act(() => auth.updateCustomCategories('food', ['Brunch']));
+    act(() => auth.updateCustomCategories('outflows', ['Vet']));
+    expect(auth.currentUser?.customCategories).toEqual({ food: ['Brunch'], outflows: ['Vet'] });
+    expect(auth.currentUser?.charts).toBe(charts);
+    expect(db.saveUser).toHaveBeenLastCalledWith(expect.objectContaining({
+      customCategories: { food: ['Brunch'], outflows: ['Vet'] }, theme: 'softtech'
+    }));
     const calls = (db.saveUser as jest.Mock).mock.calls.length;
     act(() => auth.logout());
     act(() => {
       auth.updateTheme('bondi');
       auth.updateCharts([]);
+      auth.updateCustomCategories('food', ['Ignored']);
       auth.removeBiometrics();
     });
     expect(db.saveUser).toHaveBeenCalledTimes(calls);
