@@ -1,29 +1,144 @@
-// Test plan for src/components/SettingsView.tsx
-// Reads state via useAuth() + useAppState() -- mock export/import/delete/biometric methods, and
-// mock @capacitor/filesystem + @capacitor/share + the Capacitor.isNativePlatform() check since
-// native plugins don't exist in a jsdom/CI environment.
+import React, { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { SettingsView } from '../../src/components/SettingsView';
 
-// Theme picker
-// - selecting a different theme calls the theme-update handler with the new value
+let mockAppState: any;
+let mockAuth: any;
+let mockNative = false;
+const mockWriteFile = jest.fn();
+const mockShare = jest.fn();
+jest.mock('../../src/context/AppStateContext', () => ({ useAppState: () => mockAppState }));
+jest.mock('../../src/context/AuthContext', () => ({ useAuth: () => mockAuth }));
+jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => mockNative } }));
+jest.mock('@capacitor/filesystem', () => ({
+  Filesystem: { writeFile: (...args: any[]) => mockWriteFile(...args) },
+  Directory: { Cache: 'CACHE' }, Encoding: { UTF8: 'utf8' }
+}));
+jest.mock('@capacitor/share', () => ({ Share: { share: (...args: any[]) => mockShare(...args) } }));
+jest.mock('framer-motion', () => ({
+  motion: { div: ({ children, initial, animate, exit, ...props }: any) => <div {...props}>{children}</div> }
+}));
 
-// Privacy toggles
-// - toggling the savings/credit blur switches updates privacySettings accordingly
+const tStyle = {
+  colors: { primary: '#fff', secondary: '#999', pos: '#0f0', neg: '#f00', metricBg: '#222' },
+  bladeContainer: () => ({})
+};
+const clickText = (host: HTMLElement, text: string) => {
+  const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!;
+  act(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+};
 
-// Biometric enrollment
-// - clicking "enroll" shows an "Awaiting..." pending state, then success/failure feedback based
-//   on what enrollBiometrics() resolves to
+describe('SettingsView', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  let anchorClick: jest.SpyInstance;
 
-// Export/import (branch by platform)
-// - on native (Capacitor.isNativePlatform() === true): writes the export payload via
-//   @capacitor/filesystem and triggers the native share sheet
-// - on web (isNativePlatform() === false): builds a Blob and triggers a browser download instead
-// - import: selecting a valid backup file calls importUserData and shows a success status message
-// - import: selecting a corrupted/invalid file surfaces an error status message (from the
-//   'Invalid or corrupted backup file.' error db.importUser throws)
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-05T12:00:00Z'));
+    host = document.createElement('div'); root = createRoot(host);
+    mockNative = false;
+    mockAppState = {
+      theme: 'cybercore', tStyle, isLight: false, handleThemeChange: jest.fn(),
+      privacySettings: { savings: 'on', credit: 'on' }, setPrivacySettings: jest.fn()
+    };
+    mockAuth = {
+      currentUser: { id: 'u1', name: 'Alice Smith' }, logout: jest.fn(), deleteAccount: jest.fn(),
+      enrollBiometrics: jest.fn().mockResolvedValue(true), removeBiometrics: jest.fn(),
+      exportUserData: jest.fn(() => ({ version: 1, profile: { id: 'u1' }, ledger: {} })),
+      importUserData: jest.fn(() => ({ name: 'Restored User' }))
+    };
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: jest.fn(() => 'blob:backup') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: jest.fn() });
+    anchorClick = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    mockWriteFile.mockResolvedValue({ uri: 'file://backup.json' });
+    mockShare.mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    anchorClick.mockRestore();
+    jest.useRealTimers();
+  });
 
-// Account deletion
-// - the delete button requires an explicit confirmation step/toggle before actually calling
-//   deleteAccount (shouldn't fire on a single accidental click)
+  const render = () => act(() => root.render(<SettingsView />));
 
-// Logout
-// - clicking logout calls the logout handler
+  it('updates themes and each privacy setting', () => {
+    render();
+    clickText(host, 'NOTHING GLOW');
+    expect(mockAppState.handleThemeChange).toHaveBeenCalledWith('nothing_glow');
+    const selects = host.querySelectorAll('select');
+    act(() => {
+      selects[0].value = 'blurred';
+      selects[0].dispatchEvent(new Event('change', { bubbles: true }));
+      selects[1].value = 'off';
+      selects[1].dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(mockAppState.setPrivacySettings).toHaveBeenNthCalledWith(1, { savings: 'blurred', credit: 'on' });
+    expect(mockAppState.setPrivacySettings).toHaveBeenNthCalledWith(2, { savings: 'on', credit: 'off' });
+  });
+
+  it('reports biometric enrollment progress and completion', async () => {
+    let resolve!: (value: boolean) => void;
+    mockAuth.enrollBiometrics.mockReturnValue(new Promise<boolean>((r) => { resolve = r; }));
+    render();
+    clickText(host, 'REGISTER DEVICE BIOMETRICS');
+    expect(host.textContent).toContain('Awaiting biometrics...');
+    await act(async () => { resolve(true); await Promise.resolve(); });
+    expect(host.textContent).toContain('Biometrics registered successfully.');
+  });
+
+  it('requires explicit deletion confirmation and supports logout', () => {
+    render();
+    clickText(host, 'PURGE ACCOUNT');
+    expect(mockAuth.deleteAccount).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('WARNING:');
+    clickText(host, 'CONFIRM DELETION');
+    expect(mockAuth.deleteAccount).toHaveBeenCalledWith('u1');
+    clickText(host, 'LOGOUT');
+    expect(mockAuth.logout).toHaveBeenCalled();
+  });
+
+  it('downloads a dated backup in web environments', () => {
+    render();
+    clickText(host, 'EXPORT MY DATA');
+    expect(mockAuth.exportUserData).toHaveBeenCalledWith('u1');
+    expect(URL.createObjectURL).toHaveBeenCalled();
+    expect(anchorClick).toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:backup');
+  });
+
+  it('writes and shares a backup on native platforms', async () => {
+    mockNative = true;
+    render();
+    await act(async () => clickText(host, 'EXPORT MY DATA'));
+    expect(mockWriteFile).toHaveBeenCalledWith(expect.objectContaining({
+      path: 'eros-backup-alice-smith-2026-12-05.json', directory: 'CACHE', encoding: 'utf8'
+    }));
+    expect(mockShare).toHaveBeenCalledWith(expect.objectContaining({ url: 'file://backup.json' }));
+  });
+
+  it('reports native export failures and clears the message later', async () => {
+    mockNative = true;
+    mockWriteFile.mockRejectedValueOnce(new Error('disk unavailable'));
+    render();
+    await act(async () => clickText(host, 'EXPORT MY DATA'));
+    expect(host.textContent).toContain('Export failed');
+    act(() => jest.advanceTimersByTime(6000));
+    expect(host.textContent).not.toContain('Export failed');
+  });
+
+  it('imports valid backups and reports corrupted files', async () => {
+    render();
+    const input = host.querySelector('input[type="file"]') as HTMLInputElement;
+    const dispatchFile = async (file: any) => {
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await Promise.resolve(); });
+    };
+    await dispatchFile({ text: () => Promise.resolve('{"version":1}') });
+    expect(mockAuth.importUserData).toHaveBeenCalledWith({ version: 1 });
+    expect(host.textContent).toContain('Restored "Restored User"');
+
+    await dispatchFile({ text: () => Promise.resolve('not json') });
+    expect(host.textContent).toContain('Import failed: invalid or corrupted backup file.');
+  });
+});

@@ -1,18 +1,24 @@
-// Test plan for src/utils/themeUtils.ts
+import {
+  getContrastTextColor,
+  getLabelFontFamily,
+  getMonoFontFamily,
+  isNothingTheme
+} from '../../src/utils/themeUtils';
 
-// isNothingTheme(theme)
-// - returns true for every theme id containing 'nothing' (e.g. 'nothing_os', 'nothing_glow')
-// - returns false for non-"nothing" themes (e.g. 'aero_g3', 'cybercore')
+describe('themeUtils', () => {
+  test.each(['nothing_os', 'nothing_glow'] as const)('recognizes %s', (theme) => {
+    expect(isNothingTheme(theme)).toBe(true);
+    expect(getLabelFontFamily(theme)).toBe("'DotGothic16', sans-serif");
+    expect(getMonoFontFamily(theme, true)).toBe("'DotGothic16', sans-serif");
+    expect(getMonoFontFamily(theme, false)).toBe("'DotGothic16', sans-serif");
+    expect(getContrastTextColor(theme)).toBe('#000');
+  });
 
-// getLabelFontFamily(theme)
-// - returns the DotGothic16 font stack for nothing themes
-// - returns 'inherit' for non-nothing themes
-
-// getMonoFontFamily(theme, isLight)
-// - returns DotGothic16 for nothing themes regardless of isLight
-// - returns 'inherit' for non-nothing themes when isLight is true
-// - returns the Share Tech Mono stack for non-nothing themes when isLight is false
-
-// getContrastTextColor(theme)
-// - returns '#000' for nothing themes
-// - returns '#fff' for all other themes
+  test('uses standard theme fallbacks', () => {
+    expect(isNothingTheme('cybercore')).toBe(false);
+    expect(getLabelFontFamily('aero_g3')).toBe('inherit');
+    expect(getMonoFontFamily('bondi', true)).toBe('inherit');
+    expect(getMonoFontFamily('bondi', false)).toBe("'Share Tech Mono', monospace");
+    expect(getContrastTextColor('softtech')).toBe('#fff');
+  });
+});

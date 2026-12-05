@@ -15,7 +15,8 @@ const isValidExport = (payload: unknown): payload is ExportedUserData => {
     typeof profile.name === 'string' &&
     typeof profile.pinHash === 'string' &&
     typeof p.ledger === 'object' &&
-    p.ledger !== null
+    p.ledger !== null &&
+    !Array.isArray(p.ledger)
   );
 };
 

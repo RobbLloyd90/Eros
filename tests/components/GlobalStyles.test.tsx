@@ -1,7 +1,19 @@
-// Test plan for src/components/GlobalStyles.tsx
-// Static CSS injection only (font-face declarations, scrollbar styling, float keyframes) --
-// there is no branching logic or props to unit test here.
-//
-// - a single smoke test asserting the component renders without throwing is likely the only
-//   unit-test value; anything beyond that (do the fonts actually load offline in the Android
-//   WebView, do the animations look right) belongs in manual/visual QA, not Jest.
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { GlobalStyles } from '../../src/components/GlobalStyles';
+
+describe('GlobalStyles', () => {
+  it('injects offline fonts and global animation rules', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+
+    act(() => root.render(<GlobalStyles />));
+
+    const css = container.querySelector('style')?.textContent;
+    expect(css).toContain("@font-face { font-family: 'Play'");
+    expect(css).toContain('/fonts/dotgothic16-400.woff2');
+    expect(css).toContain('::-webkit-scrollbar');
+    expect(css).toContain('@keyframes float1');
+    act(() => root.unmount());
+  });
+});

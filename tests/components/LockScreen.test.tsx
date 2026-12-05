@@ -1,23 +1,102 @@
-// Test plan for src/components/LockScreen.tsx
-// Reads state via useAuth() -- mock loginWithPin/loginWithBiometrics/registerUser as jest.fn()s.
+import React, { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { LockScreen } from '../../src/components/LockScreen';
 
-// Login vs register toggle
-// - shows the registration form by default when there are no existing users
-// - shows the login (user list) view by default once users exist
-// - manually toggling via the "create account" button switches to the registration form
-//   regardless of whether users already exist
+let mockAuth: any;
+jest.mock('../../src/context/AuthContext', () => ({ useAuth: () => mockAuth }));
+jest.mock('../../src/components/GlobalStyles', () => ({ GlobalStyles: () => null }));
 
-// Validation
-// - registration is blocked (or shows a validation message) when name.length <= 2
-// - registration is blocked when pin.length < 4
+const setInput = (input: HTMLInputElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const clickText = (host: HTMLElement, text: string) => {
+  const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!;
+  act(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+};
 
-// Registration flow
-// - submitting a valid name+pin calls registerUser, then auto-logs in, then returns to the
-//   login list view afterward (per the "auto-login then switch back to login" comment)
-// - new profiles are created with the default 'aero_g3' theme
+describe('LockScreen', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    host = document.createElement('div'); root = createRoot(host);
+    mockAuth = {
+      users: {}, usersLoaded: true, loginWithPin: jest.fn(), loginWithBiometrics: jest.fn(),
+      registerUser: jest.fn()
+    };
+  });
+  afterEach(() => act(() => root.unmount()));
 
-// Login flow
-// - selecting a user and entering a PIN calls loginWithPin with that userId + pin
-// - a failed loginWithPin (wrong PIN) surfaces an error/shake state rather than silently
-//   proceeding
-// - clicking the biometric option (when available) calls loginWithBiometrics with that userId
+  it('shows no content until users load and defaults new installations to registration', () => {
+    mockAuth.usersLoaded = false;
+    act(() => root.render(<LockScreen />));
+    expect(host.textContent).toBe('');
+    mockAuth.usersLoaded = true;
+    act(() => root.render(<LockScreen />));
+    expect(host.textContent).toContain('INITIALIZE NEW USER');
+  });
+
+  it('validates registration and creates an aero profile from valid input', () => {
+    act(() => root.render(<LockScreen />));
+    const inputs = host.querySelectorAll('input');
+    act(() => { setInput(inputs[0], 'A'); setInput(inputs[1], '123'); });
+    clickText(host, 'CREATE & ENTER');
+    expect(host.textContent).toContain('Name > 2 chars, PIN >= 4 digits.');
+    expect(mockAuth.registerUser).not.toHaveBeenCalled();
+
+    act(() => { setInput(inputs[0], 'Alice'); setInput(inputs[1], '1234'); });
+    clickText(host, 'CREATE & ENTER');
+    expect(mockAuth.registerUser).toHaveBeenCalledWith('Alice', '1234', 'aero_g3');
+    expect(host.textContent).toContain('SELECT PROFILE');
+  });
+
+  it('supports manual create mode for existing users', () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice' } };
+    act(() => root.render(<LockScreen />));
+    expect(host.textContent).toContain('ALICE');
+    clickText(host, 'ADD SECURE USER');
+    expect(host.textContent).toContain('INITIALIZE NEW USER');
+    clickText(host, 'CANCEL');
+    expect(host.textContent).toContain('SELECT PROFILE');
+  });
+
+  it('submits a selected user PIN and surfaces a failed login', () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice' } };
+    mockAuth.loginWithPin.mockReturnValue(false);
+    act(() => root.render(<LockScreen />));
+    clickText(host, 'ALICE');
+    act(() => setInput(host.querySelector('input')!, '9999'));
+    clickText(host, 'UNLOCK');
+    expect(mockAuth.loginWithPin).toHaveBeenCalledWith('u1', '9999');
+    expect(host.textContent).toContain('Invalid PIN');
+  });
+
+  it('submits on Enter and clears login state when switching users', () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice' } };
+    mockAuth.loginWithPin.mockReturnValue(false);
+    act(() => root.render(<LockScreen />));
+    clickText(host, 'ALICE');
+    const input = host.querySelector('input')!;
+    act(() => {
+      setInput(input, '1234');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(mockAuth.loginWithPin).toHaveBeenCalledWith('u1', '1234');
+    expect(host.textContent).toContain('Invalid PIN');
+    clickText(host, 'SWITCH USER');
+    expect(host.textContent).toContain('SELECT PROFILE');
+    clickText(host, 'ALICE');
+    expect((host.querySelector('input') as HTMLInputElement).value).toBe('');
+    expect(host.textContent).not.toContain('Invalid PIN');
+  });
+
+  it('offers biometrics only for enrolled profiles', () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice', fidoCredential: { rawId: 'key' } } };
+    act(() => root.render(<LockScreen />));
+    clickText(host, 'ALICE');
+    const buttons = host.querySelectorAll('button');
+    act(() => buttons[1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledWith('u1');
+  });
+});

@@ -1,23 +1,61 @@
-// Test plan for src/components/GoalCard.tsx
+import React, { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { GoalCard } from '../../src/components/GoalCard';
 
-// currentlySaved calculation
-// - sums (balance + contribution + interest) across all savings entries whose id appears in
-//   goal.linkedSavings, ignoring unrelated savings accounts
-// - returns 0 when linkedSavings is empty or none of the ids match any savingsData entry
+const tStyle = {
+  row: {}, colors: { primary: '#fff', secondary: '#999', metricBg: '#222', pos: '#ceff00', neg: '#f00' }
+};
+const config = { color: '#0ff' };
 
-// Progress percentage
-// - clamps to 100% when currentlySaved exceeds targetAmount (never renders over 100%)
-// - clamps to 0% (not negative) when currentlySaved is 0 or targetAmount is 0
-//   (guard against divide-by-zero producing NaN/Infinity)
+describe('GoalCard', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  const onEdit = jest.fn();
+  const onRemove = jest.fn();
+  beforeEach(() => { host = document.createElement('div'); root = createRoot(host); });
+  afterEach(() => act(() => root.unmount()));
 
-// amountLeft calculation
-// - equals targetAmount - currentlySaved when currentlySaved is below target
-// - clamps to 0 (never negative) once the goal is fully/over funded
+  const goal = { id: 'g', name: 'House', targetAmount: 200, targetDate: '2027-01', linkedSavings: ['a', 'b'] };
+  const render = (goalValue: any = goal, theme: any = 'cybercore', isLight = false, savingsData: any[] = [
+    { id: 'a', name: 'ISA', currentBalance: 50, contribution: 20, interestEarned: 5 },
+    { id: 'b', name: 'Saver', currentBalance: 25 },
+    { id: 'other', name: 'Other', currentBalance: 999 }
+  ]) => act(() => root.render(<GoalCard goal={goalValue} config={config} savingsData={savingsData}
+    theme={theme} tStyle={tStyle} isLight={isLight} onEdit={onEdit} onRemove={onRemove} />));
 
-// Theming
-// - border style is dotted under the 'nothing_os' theme, solid otherwise
-// - accent color respects isLight and the 'nothing_glow' override
+  it('sums only linked savings and reports progress and amount remaining', () => {
+    render();
+    expect(host.textContent).toContain('Saved: 50%');
+    expect(host.textContent).toContain('Left: £100');
+    expect(host.querySelector('div[style*="width: 50%"]')).not.toBeNull();
+  });
 
-// Actions
-// - clicking edit (pencil) calls onEdit with this goal
-// - clicking remove (X) calls onRemove with this goal
+  it('clamps overfunded, empty, and zero-target progress safely', () => {
+    render(goal, 'cybercore', false, [{ id: 'a', name: 'A', currentBalance: 300 }]);
+    expect(host.textContent).toContain('Saved: 100%');
+    expect(host.textContent).toContain('Left: £0');
+    expect(host.innerHTML).not.toContain('Infinity');
+
+    render({ ...goal, targetAmount: 0, linkedSavings: [] });
+    expect(host.textContent).toContain('Saved: 0%');
+    expect(host.innerHTML).not.toContain('NaN');
+  });
+
+  it('uses dotted Nothing borders and glow/light accent overrides', () => {
+    render(goal, 'nothing_os');
+    expect((host.firstElementChild as HTMLElement).style.borderLeft).toContain('dotted');
+    render(goal, 'nothing_glow');
+    expect((host.firstElementChild as HTMLElement).style.borderLeft).toContain('rgb(206, 255, 0)');
+    render(goal, 'nothing_glow', true);
+    expect((host.firstElementChild as HTMLElement).style.borderLeft).toContain('rgb(0, 255, 255)');
+  });
+
+  it('calls edit and remove with the goal', () => {
+    render();
+    const buttons = host.querySelectorAll('button');
+    act(() => buttons[0].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    act(() => buttons[1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(onEdit).toHaveBeenCalledWith(goal);
+    expect(onRemove).toHaveBeenCalledWith(goal);
+  });
+});

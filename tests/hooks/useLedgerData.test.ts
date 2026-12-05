@@ -1,48 +1,253 @@
-// Test plan for src/hooks/useLedgerData.ts
-// This hook composes several effects from useLedgerDataEffects.ts (see that test file) plus its
-// own derived state and save handlers. Effects can be mocked out with jest.mock() so this file
-// focuses purely on the hook's own logic (activeMonthKey derivation, food-total injection into
-// outflows, and the handle* mutation functions), rather than re-testing the effects here.
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { useLedgerData } from '../../src/hooks/useLedgerData';
+import type { FoodModalState, GlobalLedger, ModalState, UserProfile } from '../../src/types';
 
-// activeMonthKey derivation
-// - formats as `${year}-${paddedMonth}` with a leading zero for single-digit months (e.g. "2026-05")
+let capturedSetLedger: React.Dispatch<React.SetStateAction<GlobalLedger>>;
+jest.mock('../../src/useEffects/useLedgerDataEffects', () => ({
+  useCurrentUserEffect: jest.fn((_user, setLedger) => { capturedSetLedger = setLedger; }),
+  useTrackingEngineEffect: jest.fn(),
+  useSaveLedgerEffect: jest.fn(),
+  useRecurringInjectorEffect: jest.fn(),
+  useSavingsCarryoverEffect: jest.fn(),
+  useGoalCarryoverEffect: jest.fn(),
+  useDebtCarryoverEffect: jest.fn()
+}));
 
-// activeData / processedOutflows (food-total injection)
-// - when a 'fluid-food' outflow entry already exists, its `actual` is overwritten with the sum
-//   of all activeFood entry prices for the month
-// - when no 'fluid-food' entry exists yet but food entries ARE present, a new synthetic
-//   'fluid-food' outflow entry is appended with actual = total food spend
-// - when there's no 'fluid-food' entry and no food entries, outflows are left untouched
+const user: UserProfile = {
+  id: 'u1', name: 'Ada', pinHash: 'hash', theme: 'bondi', createdAt: '2020-01-01T00:00:00.000Z'
+};
+const emptyMonth = () => ({
+  data: { inflows: [], outflows: [], savings: [], debt: [] },
+  goals: [],
+  food: []
+});
+const modal = (overrides: Partial<ModalState> = {}): ModalState => ({
+  isOpen: true,
+  mode: 'add',
+  isGoal: false,
+  bladeId: 'inflows',
+  id: null,
+  name: 'Entry',
+  tag: 'fixed',
+  targetAmount: '',
+  targetDate: '',
+  linkedSavings: [],
+  expected: '',
+  actual: '',
+  interestRate: '',
+  contribution: '',
+  currentBalance: '',
+  interestEarned: '',
+  minimumPayment: '',
+  actualPayment: '',
+  interestAccrued: '',
+  category: '',
+  ...overrides
+});
+const foodModal = (overrides: Partial<FoodModalState> = {}): FoodModalState => ({
+  isOpen: true,
+  mode: 'add',
+  id: null,
+  category: '',
+  store: 'Market',
+  item: 'Bread',
+  method: 'Debit/Cash',
+  price: '2.50',
+  date: '2026-05-01',
+  ...overrides
+});
 
-// handleModalSave(modal)
-// - no-op (doesn't touch ledger) when modal.name is falsy
-// - goal branch (isGoal or bladeId === 'goals'): 'add' mode appends a new Goal with a
-//   Date.now()-based id; 'edit' mode replaces the matching goal by id, others untouched
-// - savings branch: interestEarned is computed via calculateMonthlySavingsInterest only when
-//   isFixedInterestRate is true; otherwise uses the manually entered interestEarned value
-// - debt branch: interestAccrued is always computed via calculateDailyDebtInterest, using
-//   FALLBACK_DEBT_ACCRUAL_DAYS when there's no previousPaymentDate
-// - inflows/outflows branch: 'tag' is only included on the saved entry when bladeId === 'outflows'
-// - each branch correctly initializes a brand-new month bucket when activeMonthKey doesn't
-//   exist yet in the ledger
+describe('useLedgerData', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  let result: ReturnType<typeof useLedgerData>;
 
-// handleFoodSave(foodModal)
-// - no-op when item or price is missing/falsy
-// - 'add' mode appends a new FoodEntry with a generated id; 'edit' mode replaces by id
-// - category defaults to 'General' when not provided
+  const render = () => {
+    function Harness() {
+      result = useLedgerData(user);
+      return null;
+    }
+    act(() => root.render(React.createElement(Harness)));
+  };
+  const seed = (ledger: GlobalLedger) => act(() => capturedSetLedger(ledger));
 
-// handleRemoveEntry(bladeId, id)
-// - removes the entry with matching id from the given blade in the active month AND all
-//   future months, but leaves months before activeMonthKey completely untouched
-// - adds the removed id to `removedIds` for every affected month (tombstone behavior), without
-//   duplicating ids already present in removedIds
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-05-15T12:00:00Z'));
+    container = document.createElement('div');
+    root = createRoot(container);
+    render();
+  });
 
-// handleRemoveFood(id)
-// - removes only the matching food entry from the active month; other months unaffected
-// - no-op (returns prev unchanged) if activeMonthKey doesn't exist in the ledger yet
+  afterEach(() => {
+    act(() => root.unmount());
+    jest.useRealTimers();
+  });
 
-// handleRemoveGoal(id) vs handleRemoveGoalEverywhere(id)
-// - handleRemoveGoal only strips the goal from activeMonthKey onward (past months keep it) and
-//   tombstones the id in removedIds for affected months
-// - handleRemoveGoalEverywhere strips the goal from every month in the ledger, past included,
-//   and does NOT touch removedIds
+  it('derives a zero-padded active month key and exposes empty defaults', () => {
+    expect(result.activeMonthKey).toBe('2026-05');
+    expect(result.activeData).toEqual({ inflows: [], outflows: [], savings: [], debt: [] });
+    expect(result.activeGoals).toEqual([]);
+    expect(result.activeFood).toEqual([]);
+  });
+
+  it('updates and synthesizes the food-budget outflow from food totals', () => {
+    const month = emptyMonth();
+    month.data.outflows.push({ id: 'fluid-food', name: 'Food Budget', actual: 99 });
+    month.food.push(
+      { id: 'f1', category: 'Food', store: 'A', item: 'A', method: 'Credit', price: 4, date: '2026-05-01' },
+      { id: 'f2', category: 'Food', store: 'B', item: 'B', method: 'Credit', price: 6, date: '2026-05-02' }
+    );
+    seed({ '2026-05': month });
+    expect(result.activeData.outflows[0]).toEqual(expect.objectContaining({ id: 'fluid-food', actual: 10 }));
+
+    month.data.outflows = [{ id: 'rent', name: 'Rent' }];
+    seed({ '2026-05': month });
+    expect(result.activeData.outflows).toEqual([
+      { id: 'rent', name: 'Rent' },
+      { id: 'fluid-food', name: 'Food Budget', expected: 200, actual: 10, tag: 'fluid', category: 'Food' }
+    ]);
+
+    month.food = [];
+    seed({ '2026-05': month });
+    expect(result.activeData.outflows).toEqual([{ id: 'rent', name: 'Rent' }]);
+  });
+
+  it('ignores modal saves with no name', () => {
+    const before = result.ledger;
+    act(() => result.handleModalSave(modal({ name: '' })));
+    expect(result.ledger).toBe(before);
+  });
+
+  it('adds and edits goals, applying numeric and date defaults', () => {
+    act(() => result.handleModalSave(modal({
+      bladeId: 'goals', name: 'House', targetAmount: 'bad', targetDate: '', linkedSavings: ['s']
+    })));
+    expect(result.activeGoals).toEqual([{
+      id: '1778846400000', name: 'House', targetAmount: 0, targetDate: '2026-05', linkedSavings: ['s']
+    }]);
+    act(() => result.handleModalSave(modal({
+      mode: 'edit', bladeId: 'inflows', isGoal: true, id: '1778846400000',
+      name: 'Home', targetAmount: '500', targetDate: '2027-01', linkedSavings: []
+    })));
+    expect(result.activeGoals).toEqual([expect.objectContaining({ name: 'Home', targetAmount: 500, targetDate: '2027-01' })]);
+  });
+
+  it('adds fixed and manual savings and edits the matching account only', () => {
+    act(() => result.handleModalSave(modal({
+      bladeId: 'savings', name: 'ISA', currentBalance: '1200', contribution: '100',
+      interestRate: '12', interestEarned: '999', isFixedInterestRate: true, isRecurringContribution: true
+    })));
+    expect(result.activeData.savings[0]).toEqual({
+      id: '1778846400000', name: 'ISA', currentBalance: 1200, contribution: 100,
+      interestRate: 12, interestEarned: 12, isRecurringContribution: true, isFixedInterestRate: true
+    });
+    act(() => result.handleModalSave(modal({
+      mode: 'edit', id: '1778846400000', bladeId: 'savings', name: 'ISA 2',
+      currentBalance: 'bad', contribution: '', interestRate: '', interestEarned: '3.5'
+    })));
+    expect(result.activeData.savings).toEqual([expect.objectContaining({
+      id: '1778846400000', name: 'ISA 2', currentBalance: 0, interestEarned: 3.5,
+      isFixedInterestRate: false
+    })]);
+  });
+
+  it('calculates debt interest from elapsed or fallback days', () => {
+    act(() => result.handleModalSave(modal({
+      bladeId: 'debt', name: 'Loan', currentBalance: '1000', interestRate: '36.5',
+      minimumPayment: '10', actualPayment: '20', previousPaymentDate: '2026-04-15',
+      paymentDate: '2026-05-15'
+    })));
+    expect(result.activeData.debt[0]).toEqual(expect.objectContaining({
+      interestAccrued: 30, paymentDate: '2026-05-15'
+    }));
+    act(() => result.handleModalSave(modal({
+      mode: 'edit', id: '1778846400000', bladeId: 'debt', name: 'Loan',
+      currentBalance: '1000', interestRate: '36.5', paymentDate: ''
+    })));
+    expect(result.activeData.debt[0]).toEqual(expect.objectContaining({
+      interestAccrued: 30, paymentDate: undefined
+    }));
+  });
+
+  it('saves inflows without tags and outflows with tags, including edit mode', () => {
+    act(() => result.handleModalSave(modal({
+      name: 'Pay', bladeId: 'inflows', expected: '100', actual: '90', category: ''
+    })));
+    expect(result.activeData.inflows[0]).toEqual({
+      id: '1778846400000', name: 'Pay', expected: 100, actual: 90, category: undefined
+    });
+    act(() => result.handleModalSave(modal({
+      name: 'Rent', bladeId: 'outflows', expected: 'bad', actual: '', category: 'Home', tag: 'fixed'
+    })));
+    expect(result.activeData.outflows[0]).toEqual(expect.objectContaining({ name: 'Rent', expected: 0, actual: 0, tag: 'fixed' }));
+    act(() => result.handleModalSave(modal({
+      mode: 'edit', id: '1778846400000', name: 'Wages', bladeId: 'inflows'
+    })));
+    expect(result.activeData.inflows).toEqual([expect.objectContaining({ name: 'Wages' })]);
+  });
+
+  it('validates, adds, defaults, and edits food entries', () => {
+    const before = result.ledger;
+    act(() => result.handleFoodSave(foodModal({ item: '' })));
+    act(() => result.handleFoodSave(foodModal({ price: '' })));
+    expect(result.ledger).toBe(before);
+    act(() => result.handleFoodSave(foodModal()));
+    expect(result.activeFood[0]).toEqual({
+      id: '1778846400000', category: 'General', store: 'Market', item: 'Bread',
+      method: 'Debit/Cash', price: 2.5, date: '2026-05-01'
+    });
+    act(() => result.handleFoodSave(foodModal({
+      mode: 'edit', id: '1778846400000', item: 'Tea', category: 'Drink', price: '4'
+    })));
+    expect(result.activeFood).toEqual([expect.objectContaining({ item: 'Tea', category: 'Drink', price: 4 })]);
+  });
+
+  it('removes entries from active/future months and deduplicates tombstones', () => {
+    const past = emptyMonth(), active = emptyMonth(), future = emptyMonth();
+    past.data.outflows.push({ id: 'x', name: 'Past' });
+    active.data.outflows.push({ id: 'x', name: 'Active' });
+    future.data.outflows.push({ id: 'x', name: 'Future' });
+    active.removedIds = ['x'];
+    seed({ '2026-04': past, '2026-05': active, '2026-06': future });
+    act(() => result.handleRemoveEntry('outflows', 'x'));
+    expect(result.ledger['2026-04']).toBe(past);
+    expect(result.ledger['2026-05'].data.outflows).toEqual([]);
+    expect(result.ledger['2026-05'].removedIds).toEqual(['x']);
+    expect(result.ledger['2026-06'].data.outflows).toEqual([]);
+    expect(result.ledger['2026-06'].removedIds).toEqual(['x']);
+  });
+
+  it('removes food only from the active month and no-ops when it is absent', () => {
+    const active = emptyMonth(), future = emptyMonth();
+    const item = { id: 'f', category: 'Food', store: 'A', item: 'A', method: 'Credit' as const, price: 1, date: '2026-05-01' };
+    active.food.push(item);
+    future.food.push(item);
+    seed({ '2026-05': active, '2026-06': future });
+    act(() => result.handleRemoveFood('f'));
+    expect(result.ledger['2026-05'].food).toEqual([]);
+    expect(result.ledger['2026-06'].food).toHaveLength(1);
+    seed({});
+    const before = result.ledger;
+    act(() => result.handleRemoveFood('f'));
+    expect(result.ledger).toBe(before);
+  });
+
+  it('removes goals forward with tombstones or everywhere without changing tombstones', () => {
+    const goal = { id: 'g', name: 'Goal', targetAmount: 1, targetDate: '2027-01', linkedSavings: [] };
+    const past = emptyMonth(), active = emptyMonth(), future = emptyMonth();
+    past.goals.push(goal); active.goals.push(goal); future.goals.push(goal);
+    active.removedIds = ['old'];
+    seed({ '2026-04': past, '2026-05': active, '2026-06': future });
+    act(() => result.handleRemoveGoal('g'));
+    expect(result.ledger['2026-04'].goals).toHaveLength(1);
+    expect(result.ledger['2026-05'].goals).toEqual([]);
+    expect(result.ledger['2026-05'].removedIds).toEqual(['old', 'g']);
+    expect(result.ledger['2026-06'].removedIds).toEqual(['g']);
+
+    act(() => result.handleRemoveGoalEverywhere('g'));
+    expect(Object.values(result.ledger).every((month) => month.goals.length === 0)).toBe(true);
+    expect(result.ledger['2026-05'].removedIds).toEqual(['old', 'g']);
+  });
+});

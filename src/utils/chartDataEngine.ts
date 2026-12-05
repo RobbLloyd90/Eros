@@ -47,11 +47,10 @@ export const getLineChartData = (chart: ChartConfig, ledger: GlobalLedger, theme
   const validLineSources = ['netWorth', 'inflows_trend', 'outflows_trend', 'food_trend', 'savings_trend', 'debt_trend', 'goal_trend'];
   if (!validLineSources.includes(chart.source)) return null;
 
-  let monthKeys = Object.keys(ledger).sort();
+  const monthKeys = Object.keys(ledger).sort();
   if (monthKeys.length === 0) return null;
 
-  let targetValue: number | undefined = undefined;
-  let combinedLinkedSavings = new Set<string>();
+  const targetValue: number | undefined = undefined;
 
   // // --- BULLETPROOF GOAL PROGRESS ENGINE ---
   // if (chart.source === 'goal_trend') {
@@ -113,16 +112,8 @@ export const getLineChartData = (chart: ChartConfig, ledger: GlobalLedger, theme
     else if (chart.source === 'outflows_trend') data1.push((monthLedger.data?.outflows || []).reduce((acc, curr) => acc + (curr.actual || 0), 0));
     else if (chart.source === 'food_trend') data1.push((monthLedger.food || []).reduce((acc, curr) => acc + curr.price, 0));
     
-    // Calculate linked savings strictly for this specific goal
-    else if (chart.source === 'goal_trend') {
-      let saved = 0;
-      (monthLedger.data?.savings || []).forEach(s => {
-        if (combinedLinkedSavings.has(s.id)) {
-          saved += (s.currentBalance || 0) + (s.contribution || 0) + (s.interestEarned || 0);
-        }
-      });
-      data1.push(saved);
-    }
+    // Goal linking is not active until the goal-history block above is enabled.
+    else if (chart.source === 'goal_trend') data1.push(0);
   });
 
   if (chart.source === 'netWorth') return { labels, datasets: [{ label: "Total Savings", data: data1, color: tStyle.colors.pos }, { label: "Total Debt", data: data2, color: tStyle.colors.neg }, { label: "Net Worth", data: data3, color: theme === 'nothing_glow' ? '#CEFF00' : (isLight ? '#0f172a' : '#ffffff') }] };

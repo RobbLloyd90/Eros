@@ -1,58 +1,287 @@
-// Test plan for src/useEffects/useLedgerDataEffects.ts
-// Render each hook via renderHook() with mocked db.getLedger/saveLedger and a controllable
-// `Date` (e.g. jest.useFakeTimers().setSystemTime(...)) since several of these depend on "today".
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { db } from '../../src/storage/database';
+import {
+  useCurrentUserEffect,
+  useDebtCarryoverEffect,
+  useGoalCarryoverEffect,
+  useRecurringInjectorEffect,
+  useSaveLedgerEffect,
+  useSavingsCarryoverEffect,
+  useTrackingEngineEffect
+} from '../../src/useEffects/useLedgerDataEffects';
+import type { GlobalLedger, UserProfile } from '../../src/types';
+import { addOneMonthPreservingCadence, calculateDailyDebtInterest, getDaysBetweenDates } from '../../src/utils/dataEngine';
 
-// useCurrentUserEffect(currentUser, setLedger, setCurrentYear, setCurrentMonth)
-// - on mount with a currentUser, loads the ledger via db.getLedger and calls setLedger with it
-// - when there's no recurring income entry for the current month, sets currentYear/Month to
-//   today's actual year/month (no rollover)
-// - when a 'monthly_last_day' recurring income exists and today >= getLastWorkingDayOfMonth,
-//   rolls currentMonth forward by one (and currentYear forward if rolling from December)
-// - when a 'monthly_last_friday' / 'weekly' / 'fortnightly' recurring income exists and today >=
-//   getLastWorkingFridayOfMonth, rolls forward the same way
-// - does nothing when currentUser is null
+jest.mock('../../src/storage/database', () => ({
+  db: { getLedger: jest.fn(), saveLedger: jest.fn() }
+}));
 
-// useTrackingEngineEffect(ledger)
-// - computes totalSavings as the sum of currentBalance + contribution + interestEarned across
-//   every month's savings entries
-// - computes totalDebt using interestAccrued when present, else falls back to
-//   currentBalance * (interestRate/100)/12, then adds accrued and subtracts actualPayment
-// - this effect currently only console.logs its results (no return value / no UI state) --
-//   tests should spy on console.log or refactor is out of scope; at minimum verify it doesn't throw
-//   on an empty ledger ({}) and computes correct totals for a populated fixture ledger
+const user: UserProfile = {
+  id: 'u1', name: 'Ada', pinHash: 'hash', theme: 'bondi', createdAt: '2020-01-01T00:00:00.000Z'
+};
+const emptyMonth = () => ({
+  data: { inflows: [], outflows: [], savings: [], debt: [] },
+  goals: [],
+  food: []
+});
+const applyUpdate = (setter: jest.Mock, previous: GlobalLedger): GlobalLedger => {
+  const update = setter.mock.calls[0][0];
+  return typeof update === 'function' ? update(previous) : update;
+};
 
-// useSaveLedgerEffect(ledger, currentUser)
-// - calls db.saveLedger(currentUser.id, ledger) whenever ledger changes, but only when
-//   currentUser is set AND ledger has at least one month key
-// - does NOT call db.saveLedger when currentUser is null
-// - does NOT call db.saveLedger when ledger is an empty object (avoids overwriting real data with {})
+describe('useLedgerDataEffects', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  let consoleLog: jest.SpyInstance;
 
-// useRecurringInjectorEffect(...)
-// - injects recurring inflow entries from the previous month into the active month when they're
-//   missing there (matched by id)
-// - does NOT re-inject an entry whose id is present in removedIds for either the previous or
-//   current month (tombstone respected)
-// - does nothing when the previous month has no ledger data, or none of its inflows are recurring
-// - injected entries are shallow clones (not the same object reference as the previous month's)
+  const mount = (hook: () => void) => {
+    function Harness() {
+      hook();
+      return null;
+    }
+    act(() => root.render(React.createElement(Harness)));
+  };
 
-// useSavingsCarryoverEffect(...)
-// - rolls forward savings accounts missing from the active month, computing
-//   currentBalance = prevBalance + prevContribution + prevInterestEarned
-// - contribution carries forward only when isRecurringContribution is true, otherwise resets to 0
-// - interestEarned is recalculated via calculateMonthlySavingsInterest when isFixedInterestRate
-//   is true, otherwise resets to 0
-// - respects removedIds tombstones from both the previous and current month
-// - does nothing when the previous month has no savings entries
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-05-15T12:00:00Z'));
+    container = document.createElement('div');
+    root = createRoot(container);
+    consoleLog = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
 
-// useGoalCarryoverEffect(...)
-// - rolls forward goals missing from the active month as shallow clones
-// - respects removedIds tombstones (a goal removed via handleRemoveGoal stops propagating forward)
-// - does nothing when the previous month has no goals
+  afterEach(() => {
+    act(() => root.unmount());
+    consoleLog.mockRestore();
+    jest.useRealTimers();
+  });
 
-// useDebtCarryoverEffect(...)
-// - rolls forward debts missing from the active month, computing
-//   endingBalance = prevBalance + prevInterestAccrued - prevActualPayment
-// - advances paymentDate by one month via addOneMonthPreservingCadence when a paymentDate exists
-// - recalculates interestAccrued from the new balance and the day-gap between old/new payment
-//   dates, falling back to FALLBACK_DEBT_ACCRUAL_DAYS when there's no prior paymentDate
-// - respects removedIds tombstones from both the previous and current month
+  describe('useCurrentUserEffect', () => {
+    it('does nothing without a current user', () => {
+      const setters = [jest.fn(), jest.fn(), jest.fn()];
+      mount(() => useCurrentUserEffect(null, setters[0], setters[1], setters[2]));
+      expect(db.getLedger).not.toHaveBeenCalled();
+      setters.forEach((setter) => expect(setter).not.toHaveBeenCalled());
+    });
+
+    it('loads the user ledger and selects today when no final recurring pay exists', () => {
+      const ledger = { '2026-05': emptyMonth() };
+      (db.getLedger as jest.Mock).mockReturnValue(ledger);
+      const setLedger = jest.fn(), setYear = jest.fn(), setMonth = jest.fn();
+      mount(() => useCurrentUserEffect(user, setLedger, setYear, setMonth));
+      expect(db.getLedger).toHaveBeenCalledWith('u1');
+      expect(setLedger).toHaveBeenCalledWith(ledger);
+      expect(setYear).toHaveBeenCalledWith(2026);
+      expect(setMonth).toHaveBeenCalledWith(5);
+    });
+
+    it.each(['monthly_last_day', 'monthly_last_friday', 'weekly', 'fortnightly'] as const)(
+      'rolls forward after final pay for %s',
+      (frequency) => {
+        jest.setSystemTime(new Date('2026-05-31T12:00:00Z'));
+        const month = emptyMonth();
+        month.data.inflows.push({ id: 'pay', name: 'Pay', isRecurring: true, recurringProfile: { frequency } });
+        (db.getLedger as jest.Mock).mockReturnValue({ '2026-05': month });
+        const setYear = jest.fn(), setMonth = jest.fn();
+        mount(() => useCurrentUserEffect(user, jest.fn(), setYear, setMonth));
+        expect(setYear).toHaveBeenCalledWith(2026);
+        expect(setMonth).toHaveBeenCalledWith(6);
+      }
+    );
+
+    it('rolls December into January of the next year', () => {
+      jest.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+      const month = emptyMonth();
+      month.data.inflows.push({
+        id: 'pay', name: 'Pay', isRecurring: true,
+        recurringProfile: { frequency: 'monthly_last_day' }
+      });
+      (db.getLedger as jest.Mock).mockReturnValue({ '2026-12': month });
+      const setYear = jest.fn(), setMonth = jest.fn();
+      mount(() => useCurrentUserEffect(user, jest.fn(), setYear, setMonth));
+      expect(setYear).toHaveBeenCalledWith(2027);
+      expect(setMonth).toHaveBeenCalledWith(1);
+    });
+  });
+
+  it('tracks totals including explicit and APR-derived debt interest', () => {
+    const jan = emptyMonth();
+    jan.data.savings.push({ id: 's', name: 'ISA', currentBalance: 100, contribution: 20, interestEarned: 2 });
+    jan.data.debt.push(
+      { id: 'd1', name: 'Card', currentBalance: 1000, interestAccrued: 10, actualPayment: 100 },
+      { id: 'd2', name: 'Loan', currentBalance: 1200, interestRate: 12, actualPayment: 50 }
+    );
+    mount(() => useTrackingEngineEffect({ '2026-01': jan }));
+    expect(consoleLog).toHaveBeenCalledWith('[SILENT TRACKING ENGINE] Updated:', {
+      totalSavings: 122,
+      totalDebt: 2072,
+      netWorth: -1950,
+      totalInterestGained: 2,
+      totalContributions: 20,
+      monthlyInterestAccrued: 22
+    });
+  });
+
+  it('tracks an empty ledger without throwing', () => {
+    expect(() => mount(() => useTrackingEngineEffect({}))).not.toThrow();
+    expect(consoleLog).toHaveBeenCalledWith('[SILENT TRACKING ENGINE] Updated:', expect.objectContaining({
+      totalSavings: 0, totalDebt: 0
+    }));
+  });
+
+  describe('useSaveLedgerEffect', () => {
+    it('saves non-empty ledgers for a user', () => {
+      const ledger = { '2026-01': emptyMonth() };
+      mount(() => useSaveLedgerEffect(ledger, user));
+      expect(db.saveLedger).toHaveBeenCalledWith('u1', ledger);
+    });
+
+    it.each([[{}, user], [{ '2026-01': emptyMonth() }, null]] as const)(
+      'does not save without both user and data',
+      (ledger, currentUser) => {
+        mount(() => useSaveLedgerEffect(ledger as GlobalLedger, currentUser));
+        expect(db.saveLedger).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  describe('carryover effects', () => {
+    it('injects only missing recurring inflows as cloned entries across a year boundary', () => {
+      const december = emptyMonth();
+      const recurring = { id: 'salary', name: 'Salary', isRecurring: true };
+      december.data.inflows.push(recurring, { id: 'bonus', name: 'Bonus' });
+      const january = emptyMonth();
+      const ledger = { '2025-12': december, '2026-01': january };
+      const setter = jest.fn();
+      mount(() => useRecurringInjectorEffect(user, ledger, 2026, 1, '2026-01', setter));
+      const next = applyUpdate(setter, ledger);
+      expect(next['2026-01'].data.inflows).toEqual([recurring]);
+      expect(next['2026-01'].data.inflows[0]).not.toBe(recurring);
+    });
+
+    it('does not inject duplicates, non-recurring entries, or tombstoned inflows', () => {
+      const previous = emptyMonth();
+      previous.data.inflows.push(
+        { id: 'existing', name: 'Existing', isRecurring: true },
+        { id: 'removed', name: 'Removed', isRecurring: true }
+      );
+      previous.removedIds = ['removed'];
+      const current = emptyMonth();
+      current.data.inflows.push({ id: 'existing', name: 'Existing', isRecurring: true });
+      const setter = jest.fn();
+      const ledger = { '2026-04': previous, '2026-05': current };
+      mount(() => useRecurringInjectorEffect(user, ledger, 2026, 5, '2026-05', setter));
+      expect(setter).not.toHaveBeenCalled();
+    });
+
+    it('rolls savings balances, recurring contributions, and fixed interest', () => {
+      const previous = emptyMonth();
+      previous.data.savings.push(
+        { id: 'fixed', name: 'Fixed', currentBalance: 1000, contribution: 100, interestEarned: 10, interestRate: 12, isRecurringContribution: true, isFixedInterestRate: true },
+        { id: 'manual', name: 'Manual', currentBalance: 50, contribution: 5, interestEarned: 2 }
+      );
+      const ledger = { '2026-04': previous };
+      const setter = jest.fn();
+      mount(() => useSavingsCarryoverEffect(user, ledger, 2026, 5, '2026-05', setter));
+      const savings = applyUpdate(setter, ledger)['2026-05'].data.savings;
+      expect(savings).toEqual([
+        expect.objectContaining({ id: 'fixed', currentBalance: 1110, contribution: 100, interestEarned: 11.1 }),
+        expect.objectContaining({ id: 'manual', currentBalance: 57, contribution: 0, interestEarned: 0 })
+      ]);
+    });
+
+    it('carries goals as clones while preserving existing goals', () => {
+      const previous = emptyMonth();
+      const goal = { id: 'g1', name: 'House', targetAmount: 100, targetDate: '2027-01', linkedSavings: ['s'] };
+      previous.goals.push(goal);
+      const current = emptyMonth();
+      current.goals.push({ ...goal, id: 'g2' });
+      const ledger = { '2026-04': previous, '2026-05': current };
+      const setter = jest.fn();
+      mount(() => useGoalCarryoverEffect(user, ledger, 2026, 5, '2026-05', setter));
+      const goals = applyUpdate(setter, ledger)['2026-05'].goals;
+      expect(goals.map((g) => g.id)).toEqual(['g2', 'g1']);
+      expect(goals[1]).not.toBe(goal);
+    });
+
+    it('resolves previous December for all balance carryovers in January', () => {
+      const december = emptyMonth();
+      december.data.savings.push({ id: 's', name: 'Savings', currentBalance: 10 });
+      december.goals.push({ id: 'g', name: 'Goal', targetAmount: 100, targetDate: '2027-01', linkedSavings: [] });
+      december.data.debt.push({ id: 'd', name: 'Debt', currentBalance: 50 });
+      const ledger = { '2025-12': december };
+      const setters = [jest.fn(), jest.fn(), jest.fn()];
+
+      function JanuaryCarryovers() {
+        useSavingsCarryoverEffect(user, ledger, 2026, 1, '2026-01', setters[0]);
+        useGoalCarryoverEffect(user, ledger, 2026, 1, '2026-01', setters[1]);
+        useDebtCarryoverEffect(user, ledger, 2026, 1, '2026-01', setters[2]);
+        return null;
+      }
+
+      act(() => root.render(React.createElement(JanuaryCarryovers)));
+      setters.forEach((setter) => expect(setter).toHaveBeenCalledTimes(1));
+    });
+
+    it('rolls debt and advances an end-of-month payment date', () => {
+      const previous = emptyMonth();
+      previous.data.debt.push({
+        id: 'd', name: 'Loan', currentBalance: 1000, interestAccrued: 10,
+        actualPayment: 110, interestRate: 12, paymentDate: '2026-04-30'
+      });
+      const ledger = { '2026-04': previous };
+      const setter = jest.fn();
+      mount(() => useDebtCarryoverEffect(user, ledger, 2026, 5, '2026-05', setter));
+      const nextDate = addOneMonthPreservingCadence('2026-04-30');
+      expect(applyUpdate(setter, ledger)['2026-05'].data.debt[0]).toEqual(expect.objectContaining({
+        id: 'd',
+        currentBalance: 900,
+        paymentDate: nextDate,
+        interestAccrued: calculateDailyDebtInterest(900, 12, getDaysBetweenDates('2026-04-30', nextDate))
+      }));
+    });
+
+    it('uses fallback accrual days when debt has no payment date', () => {
+      const previous = emptyMonth();
+      previous.data.debt.push({ id: 'd', name: 'Loan', currentBalance: 1000, interestRate: 12 });
+      const ledger = { '2026-04': previous };
+      const setter = jest.fn();
+      mount(() => useDebtCarryoverEffect(user, ledger, 2026, 5, '2026-05', setter));
+      expect(applyUpdate(setter, ledger)['2026-05'].data.debt[0]).toEqual(expect.objectContaining({
+        currentBalance: 1000,
+        paymentDate: undefined,
+        interestAccrued: 1000 * (0.12 / 365) * 30
+      }));
+    });
+
+    it.each([
+      ['recurring', useRecurringInjectorEffect],
+      ['savings', useSavingsCarryoverEffect],
+      ['goals', useGoalCarryoverEffect],
+      ['debt', useDebtCarryoverEffect]
+    ] as const)('does nothing for %s carryover without a user or ledger', (_name, hook) => {
+      const setter = jest.fn();
+      mount(() => hook(null, {}, 2026, 5, '2026-05', setter));
+      expect(setter).not.toHaveBeenCalled();
+    });
+
+    it('respects current-month tombstones for every carryover type', () => {
+      const previous = emptyMonth();
+      previous.data.inflows.push({ id: 'x', name: 'Pay', isRecurring: true });
+      previous.data.savings.push({ id: 'x', name: 'Save' });
+      previous.data.debt.push({ id: 'x', name: 'Debt' });
+      previous.goals.push({ id: 'x', name: 'Goal', targetAmount: 1, targetDate: '2026-12', linkedSavings: [] });
+      const current = { ...emptyMonth(), removedIds: ['x'] };
+      const ledger = { '2026-04': previous, '2026-05': current };
+      const setters = [jest.fn(), jest.fn(), jest.fn(), jest.fn()];
+      mount(() => {
+        useRecurringInjectorEffect(user, ledger, 2026, 5, '2026-05', setters[0]);
+        useSavingsCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[1]);
+        useGoalCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[2]);
+        useDebtCarryoverEffect(user, ledger, 2026, 5, '2026-05', setters[3]);
+      });
+      setters.forEach((setter) => expect(setter).not.toHaveBeenCalled());
+    });
+  });
+});

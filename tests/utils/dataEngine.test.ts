@@ -1,85 +1,91 @@
-import {getLastDayOfMonth} from "../../src/utils/dataEngine";
-// Test plan for src/utils/dataEngine.ts
-// Pure date/math functions -- no mocking needed, highest-value unit test target in the app.
+import {
+  FALLBACK_DEBT_ACCRUAL_DAYS,
+  addOneMonthPreservingCadence,
+  calculateDailyDebtInterest,
+  calculateMonthlySavingsInterest,
+  getDaysBetweenDates,
+  getFortnightlyFridays,
+  getFridaysOfMonth,
+  getLastDayOfMonth,
+  getLastWorkingDayOfMonth,
+  getLastWorkingFridayOfMonth
+} from '../../src/utils/dataEngine';
 
-// getLastDayOfMonth(year, month)
-// - returns 31 for a 31-day month (e.g. Aug), 30 for a 30-day month (e.g. Apr)
-// - returns 28 for February in a non-leap year, 29 in a leap year (e.g. 2028)
+const dateString = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const dates = (values: Date[]) => values.map(dateString);
 
+describe('dataEngine', () => {
+  test.each([
+    [2026, 8, 31],
+    [2026, 4, 30],
+    [2026, 2, 28],
+    [2028, 2, 29]
+  ])('gets the last day of %i-%i', (year, month, day) => {
+    expect(getLastDayOfMonth(year, month).getDate()).toBe(day);
+  });
 
-describe("getLastDayOfMonth returns the day before the last day of the month by 1 hour", () => {
+  test('calculates monthly savings interest without rounding away money precision', () => {
+    expect(calculateMonthlySavingsInterest(1234.56, 4.75)).toBeCloseTo(4.8868, 10);
+    expect(calculateMonthlySavingsInterest(0, 4.75)).toBe(0);
+    expect(calculateMonthlySavingsInterest(1234.56, 0)).toBe(0);
+  });
 
-    it("returns the day before the last day of the month", () => {
-        const lastDayOfAugust = getLastDayOfMonth(1990, 8)
-        const dateToMatch = new Date(1990, 8, 0)
-        expect(lastDayOfAugust).toEqual(dateToMatch)
-    })
+  test('counts whole days and preserves direction', () => {
+    expect(getDaysBetweenDates('2026-02-28', '2026-03-02')).toBe(2);
+    expect(getDaysBetweenDates('2026-03-02', '2026-02-28')).toBe(-2);
+    expect(getDaysBetweenDates('', '2026-03-02')).toBe(0);
+    expect(getDaysBetweenDates('2026-03-02', '')).toBe(0);
+    expect(FALLBACK_DEBT_ACCRUAL_DAYS).toBe(30);
+  });
 
-    it("returns the 29th of Feburary during a leap year", () => {
-        const leapYearDate = getLastDayOfMonth(1992, 2)
-        const dateToMatch = new Date(1992, 2, 0)
-        expect(leapYearDate).toEqual(dateToMatch)
-    })
+  test.each([
+    ['2026-05-15', '2026-06-15'],
+    ['2026-08-31', '2026-09-30'],
+    ['2026-01-30', '2026-02-28'],
+    ['2026-02-28', '2026-03-31'],
+    ['2028-02-29', '2028-03-31'],
+    ['2026-12-31', '2027-01-31']
+  ])('advances %s one month while preserving cadence', (input, expected) => {
+    expect(addOneMonthPreservingCadence(input)).toBe(expected);
+  });
 
-    it("doest not return the 29th of Febuary during a non leap year", () =>{
-        const nonLeapYearDate = getLastDayOfMonth(1992, 2)
-        const dateToMatch = new Date(1990, 2, 0)
-        expect(nonLeapYearDate).not.toEqual(dateToMatch)
-    })
-})
+  test('calculates daily APR debt interest', () => {
+    expect(calculateDailyDebtInterest(2500, 19.9, 31)).toBeCloseTo(42.2534246575, 10);
+    expect(calculateDailyDebtInterest(2500, 19.9, 0)).toBe(0);
+    expect(calculateDailyDebtInterest(0, 19.9, 31)).toBe(0);
+  });
 
+  test.each([
+    [2026, 4, '2026-04-30'],
+    [2026, 10, '2026-10-30'],
+    [2026, 5, '2026-05-29']
+  ])('gets the last working day for %i-%i', (year, month, expected) => {
+    expect(dateString(getLastWorkingDayOfMonth(year, month))).toBe(expected);
+  });
 
-// calculateMonthlySavingsInterest(currentBalance, interestRatePercent)
-// - standard case: balance * (rate/100) / 12
-// - work out interest over a period a month in days this could be 28 to 35 days
-// - Does the user need to input how many days till the next?
-// - Do we calculate based off their next pay check if they have a reoccuring salary
-// - Do  
-// - zero balance returns 0
-// - zero interest rate returns 0
+  test.each([
+    [2026, 7, '2026-07-31'],
+    [2026, 8, '2026-08-28']
+  ])('gets the last Friday for %i-%i', (year, month, expected) => {
+    expect(dateString(getLastWorkingFridayOfMonth(year, month))).toBe(expected);
+  });
 
-describe("calcuateMpnthlySavingsInterest", () => {
+  test('lists every Friday, including month boundaries', () => {
+    expect(dates(getFridaysOfMonth(2026, 5))).toEqual([
+      '2026-05-01', '2026-05-08', '2026-05-15', '2026-05-22', '2026-05-29'
+    ]);
+    expect(dates(getFridaysOfMonth(2026, 7))).toEqual([
+      '2026-07-03', '2026-07-10', '2026-07-17', '2026-07-24', '2026-07-31'
+    ]);
+  });
 
-    it("",() => {
-
-    })
-})
-
-// getDaysBetweenDates(startDate, endDate)
-// - returns 0 when startDate or endDate is an empty string
-// - returns correct whole-day count between two valid YYYY-MM-DD dates
-// - returns a negative number when endDate is before startDate (confirm this is intended, since
-//   calculateDailyDebtInterest() consumes this value directly)
-
-// FALLBACK_DEBT_ACCRUAL_DAYS
-// - sanity check the exported constant equals 30
-
-// addOneMonthPreservingCadence(dateStr)
-// - a normal mid-month date (e.g. 2026-05-15) advances to the same day next month
-// - the last day of a 31-day month (e.g. 2026-08-31) advances to the last day of the next
-//   30-day month (2026-09-30), NOT clamped to the 31st
-// - last day of Feb in a non-leap year (2026-02-28) advances to 2026-03-31, not day 28
-// - Feb 29th in a leap year (2028-02-29) advances correctly to 2028-03-29 or last-day logic
-
-// calculateDailyDebtInterest(remainingBalance, interestRatePercent, days)
-// - standard case: balance * (rate/100/365) * days
-// - zero days returns 0
-// - zero balance returns 0
-
-// getLastWorkingDayOfMonth(year, month)
-// - month ending on a weekday returns that day unchanged
-// - month ending on a Saturday rolls back one day to Friday
-// - month ending on a Sunday rolls back two days to Friday
-
-// getLastWorkingFridayOfMonth(year, month)
-// - steps backward from the last day of the month until it lands on a Friday
-// - returns the last day itself if the last day of the month already IS a Friday
-
-// getFridaysOfMonth(year, month)
-// - returns every Friday in the given month in ascending order
-// - correctly includes a Friday that falls on the 1st or last day of the month
-
-// getFortnightlyFridays(year, month, startWeek)
-// - startWeek === 1 returns Fridays at index 0, 2, 4 (1st, 3rd, 5th Friday)
-// - startWeek === 2 returns Fridays at index 1, 3 (2nd, 4th Friday)
-// - a month with only 4 Fridays still returns the correct subset for both start weeks
+  test('selects alternating Friday schedules', () => {
+    expect(dates(getFortnightlyFridays(2026, 5, 1))).toEqual([
+      '2026-05-01', '2026-05-15', '2026-05-29'
+    ]);
+    expect(dates(getFortnightlyFridays(2026, 5, 2))).toEqual(['2026-05-08', '2026-05-22']);
+    expect(dates(getFortnightlyFridays(2026, 4, 1))).toEqual(['2026-04-03', '2026-04-17']);
+    expect(dates(getFortnightlyFridays(2026, 4, 2))).toEqual(['2026-04-10', '2026-04-24']);
+  });
+});

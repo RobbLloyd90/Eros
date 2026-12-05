@@ -23,10 +23,8 @@ export const FALLBACK_DEBT_ACCRUAL_DAYS = 30;
 // the last day of its month (e.g. 31 Aug), the result is the last day of next month (30 Sep),
 // rather than clamping to the same numeric day every time.
 export const addOneMonthPreservingCadence = (dateStr: string): string => {
-  const date = new Date(dateStr);
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const day = date.getDate();
+  const [year, monthNumber, day] = dateStr.split('-').map(Number);
+  const month = monthNumber - 1;
 
   const daysInCurrentMonth = new Date(year, month + 1, 0).getDate();
   const isLastDayOfMonth = day === daysInCurrentMonth;
@@ -34,7 +32,7 @@ export const addOneMonthPreservingCadence = (dateStr: string): string => {
   const daysInNextMonth = new Date(year, month + 2, 0).getDate();
   const nextDay = isLastDayOfMonth ? daysInNextMonth : Math.min(day, daysInNextMonth);
 
-  const result = new Date(year, month + 1, nextDay);
+  const result = new Date(Date.UTC(year, month + 1, nextDay));
   return result.toISOString().slice(0, 10);
 };
 
