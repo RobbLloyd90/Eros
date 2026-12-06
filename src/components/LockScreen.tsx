@@ -4,6 +4,29 @@ import { useAuth } from '../context/AuthContext';
 import { getBiometricCredential } from '../utils/biometricCredential';
 import { GlobalStyles } from './GlobalStyles';
 
+const panelStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '16px',
+  backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  padding: '24px',
+  borderRadius: '24px',
+  border: '1px solid rgba(255, 255, 255, 0.2)',
+  backdropFilter: 'blur(12px)'
+};
+const primaryButtonStyle: React.CSSProperties = {
+  minHeight: '44px', backgroundColor: '#fff', color: '#000', border: 'none', padding: '12px',
+  borderRadius: '12px', cursor: 'pointer', fontWeight: 'bold', fontFamily: 'inherit'
+};
+const secondaryButtonStyle: React.CSSProperties = {
+  minHeight: '44px', backgroundColor: 'rgba(255, 255, 255, 0.1)', color: '#fff', border: '1px solid rgba(255, 255, 255, 0.2)',
+  padding: '12px', borderRadius: '12px', cursor: 'pointer', fontWeight: 'bold', fontFamily: 'inherit'
+};
+const linkButtonStyle: React.CSSProperties = {
+  minHeight: '44px', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', fontSize: '11px',
+  fontFamily: 'inherit', textDecoration: 'underline', opacity: 0.7
+};
+
 export const LockScreen: React.FC = () => {
   const { users, usersLoaded, loginWithPin, loginWithBiometrics, registerUser } = useAuth();
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
@@ -14,17 +37,36 @@ export const LockScreen: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [error, setError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  // Set when a biometric attempt is cancelled or fails; shows the "try again or use PIN" screen.
+  const [biometricFailure, setBiometricFailure] = useState<string | null>(null);
 
   const userList = Object.values(users);
   const isCreating = manualIsCreating ?? userList.length === 0;
 
-  const handleBiometricLogin = async () => {
-    if (!selectedUser) return;
+  const handleBiometricLogin = async (userId = selectedUser) => {
+    if (!userId || isVerifying) return;
     setError('');
+    setBiometricFailure(null);
     setIsVerifying(true);
-    const result = await loginWithBiometrics(selectedUser);
+    const result = await loginWithBiometrics(userId);
     setIsVerifying(false);
-    if (!result.success) setError(result.message);
+    if (!result.success) setBiometricFailure(result.message);
+  };
+
+  // Profiles with biometrics open the fingerprint prompt straight away; others go to the PIN form.
+  const handleSelectUser = (userId: string) => {
+    setSelectedUser(userId);
+    setPin('');
+    setError('');
+    setBiometricFailure(null);
+    if (getBiometricCredential(users[userId])) handleBiometricLogin(userId);
+  };
+
+  const handleSwitchUser = () => {
+    setSelectedUser(null);
+    setPin('');
+    setError('');
+    setBiometricFailure(null);
   };
 
   const handlePinSubmit = () => {
@@ -183,7 +225,7 @@ export const LockScreen: React.FC = () => {
             {userList.map((u) => (
               <button
                 key={u.id}
-                onClick={() => setSelectedUser(u.id)}
+                onClick={() => handleSelectUser(u.id)}
                 style={{
                   backgroundColor: 'rgba(255, 255, 255, 0.05)',
                   border: '1px solid rgba(255, 255, 255, 0.2)',
@@ -200,7 +242,10 @@ export const LockScreen: React.FC = () => {
                 }}
               >
                 {u.name.toUpperCase()}
-                <ArrowRight size={16} />
+                <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {getBiometricCredential(u) && <Fingerprint size={16} aria-label="Biometrics set up" role="img" />}
+                  <ArrowRight size={16} />
+                </span>
               </button>
             ))}
             <button
@@ -223,6 +268,32 @@ export const LockScreen: React.FC = () => {
               }}
             >
               <UserPlus size={16} /> ADD SECURE USER
+            </button>
+          </div>
+        ) : isVerifying || biometricFailure ? (
+          <div role={biometricFailure ? 'alertdialog' : 'status'} aria-live="polite" style={panelStyle}>
+            <h2 style={{ fontSize: '14px', textAlign: 'center', fontWeight: 700 }}>
+              {users[selectedUser].name.toUpperCase()}
+            </h2>
+            <div style={{ display: 'flex', justifyContent: 'center', color: biometricFailure ? '#f43f5e' : '#fff' }}>
+              <Fingerprint size={40} />
+            </div>
+            {biometricFailure ? (
+              <>
+                <div style={{ fontSize: '13px', textAlign: 'center', fontWeight: 700 }}>BIOMETRICS DIDN'T WORK</div>
+                <div style={{ color: '#f43f5e', fontSize: '11px', textAlign: 'center' }}>{biometricFailure}</div>
+                <button type="button" onClick={() => handleBiometricLogin()} style={primaryButtonStyle}>
+                  TRY BIOMETRICS AGAIN
+                </button>
+                <button type="button" onClick={() => setBiometricFailure(null)} style={secondaryButtonStyle}>
+                  USE PIN INSTEAD
+                </button>
+              </>
+            ) : (
+              <div style={{ fontSize: '12px', textAlign: 'center', opacity: 0.8 }}>Waiting for biometrics...</div>
+            )}
+            <button type="button" onClick={handleSwitchUser} style={linkButtonStyle}>
+              SWITCH USER
             </button>
           </div>
         ) : (
@@ -285,7 +356,7 @@ export const LockScreen: React.FC = () => {
                   type="button"
                   aria-label="Sign in with biometrics"
                   disabled={isVerifying}
-                  onClick={handleBiometricLogin}
+                  onClick={() => handleBiometricLogin()}
                   style={{
                     minWidth: '44px',
                     minHeight: '44px',
@@ -306,11 +377,7 @@ export const LockScreen: React.FC = () => {
               )}
             </div>
             <button
-              onClick={() => {
-                setSelectedUser(null);
-                setPin('');
-                setError('');
-              }}
+              onClick={handleSwitchUser}
               style={{
                 background: 'none',
                 border: 'none',

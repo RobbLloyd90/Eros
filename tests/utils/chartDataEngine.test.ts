@@ -68,9 +68,9 @@ describe('getChartData', () => {
     ]);
   });
 
-  test('keeps zero-total percentages finite and applies Nothing colors', () => {
-    expect(getChartData('food', { food: [{ category: 'Food', price: 0 }] }, 'nothing_glow')[0])
-      .toMatchObject({ percentage: 0, color: '#CEFF00' });
+  test('drops zero slices and applies Nothing colors', () => {
+    expect(getChartData('food', { food: [{ category: 'Food', price: 0 }] }, 'nothing_glow')).toEqual([]);
+    expect(getChartData('food', { food: [{ category: 'Food', price: 4 }] }, 'nothing_glow')[0]).toMatchObject({ percentage: 100, color: '#CEFF00' });
     expect(getChartData('food', {
       food: [{ category: 'A', price: 1 }, { category: 'B', price: 2 }, { category: 'C', price: 3 }]
     }, 'nothing_os').map((point) => point.color)).toEqual(['#fff', '#555', '#fff']);
@@ -84,6 +84,42 @@ describe('getChartData', () => {
       { label: 'Large', value: 80, percentage: 80 },
       { label: 'Small', value: 20, percentage: 20 }
     ]);
+  });
+
+  test('ignores missing, invalid, and negative amounts instead of breaking every slice', () => {
+    const result = getChartData('outflows', {
+      data: { outflows: [
+        { name: 'Flat', actual: 600 },
+        { name: 'Gym' },
+        { name: 'Bad', actual: 'abc' },
+        { name: 'Refund', actual: -40 },
+        { name: 'Power', actual: 200 }
+      ] }
+    }, 'cybercore');
+    expect(result.map(({ label, value, percentage }) => [label, value, percentage])).toEqual([['Flat', 600, 75], ['Power', 200, 25]]);
+  });
+
+  test('handles food prices stored as text and groups categories case-insensitively', () => {
+    const result = getChartData('food', { food: [{ category: 'Coffee', price: '3.50' }, { category: 'coffee', price: 1.5 }, { price: 5 }] }, 'cybercore');
+    expect(result.map(({ label, value }) => [label, value])).toEqual([['Coffee', 5], ['Other', 5]]);
+  });
+
+  test('combines repeated entry names into one slice', () => {
+    const result = getChartData('inflows', { data: { inflows: [{ name: 'Pay', actual: 100 }, { name: 'pay ', actual: 50 }, { name: '', actual: 10 }] } }, 'cybercore');
+    expect(result.map(({ label, value }) => [label, value])).toEqual([['Pay', 150], ['Other', 10]]);
+  });
+
+  test('adds the month\'s food spending to outgoings, like the dashboard total', () => {
+    const month = {
+      data: { outflows: [{ id: 'flat', name: 'Flat', actual: 600 }, { id: 'fluid-food', name: 'Food Budget', actual: 999 }] },
+      food: [{ category: 'Food', price: 30 }, { category: 'Coffee', price: 10 }]
+    };
+    expect(getChartData('outflows', month, 'cybercore').map(({ label, value }) => [label, value])).toEqual([['Flat', 600], ['Food Budget', 40]]);
+    expect(getChartData('inflows', { data: { inflows: [] }, food: month.food }, 'cybercore')).toEqual([]);
+  });
+
+  test('copes with a month that has no data or food lists', () => {
+    expect(getChartData('outflows', {}, 'cybercore')).toEqual([]);
   });
 });
 

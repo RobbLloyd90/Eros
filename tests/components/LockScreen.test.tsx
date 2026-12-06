@@ -92,34 +92,75 @@ describe('LockScreen', () => {
   });
 
   const biometricButton = () => host.querySelector('[aria-label="Sign in with biometrics"]') as HTMLButtonElement | null;
+  const profileButton = () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('ALICE'))!;
 
-  it('offers biometrics only for profiles that set it up', () => {
-    mockAuth.users = { u1: { id: 'u1', name: 'Alice' } };
+  it('shows a biometrics icon only on profiles that set it up, and goes straight to the PIN otherwise', () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice' }, u2: { id: 'u2', name: 'Bob', biometricCredential: { method: 'native' } } };
     act(() => root.render(<LockScreen />));
+    const rows = Array.from(host.querySelectorAll('button')).filter((b) => /ALICE|BOB/.test(b.textContent || ''));
+    expect(rows.map((b) => !!b.querySelector('[aria-label="Biometrics set up"]'))).toEqual([false, true]);
+
     clickText(host, 'ALICE');
+    expect(mockAuth.loginWithBiometrics).not.toHaveBeenCalled();
+    expect(host.querySelector('input[placeholder="ENTER PIN"]')).not.toBeNull();
     expect(biometricButton()).toBeNull();
   });
 
-  it('signs in with biometrics, including profiles saved with the old field', async () => {
-    mockAuth.users = { u1: { id: 'u1', name: 'Alice', fidoCredential: { rawId: 'key' } } };
-    mockAuth.loginWithBiometrics.mockResolvedValue({ success: true });
-    act(() => root.render(<LockScreen />));
-    clickText(host, 'ALICE');
-    await act(async () => { biometricButton()!.click(); });
-    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledWith('u1');
-    expect(host.textContent).not.toContain('Biometrics');
-  });
-
-  it('shows why biometric sign-in failed and disables the button while waiting', async () => {
+  it('opens the biometric prompt as soon as an enrolled profile is tapped', async () => {
     mockAuth.users = { u1: { id: 'u1', name: 'Alice', biometricCredential: { method: 'native' } } };
     let resolve!: (value: unknown) => void;
     mockAuth.loginWithBiometrics.mockReturnValue(new Promise((r) => { resolve = r; }));
     act(() => root.render(<LockScreen />));
-    clickText(host, 'ALICE');
-    act(() => { biometricButton()!.click(); });
-    expect(biometricButton()!.disabled).toBe(true);
-    await act(async () => { resolve({ success: false, message: 'Fingerprint not recognised.' }); });
-    expect(host.textContent).toContain('Fingerprint not recognised.');
-    expect(biometricButton()!.disabled).toBe(false);
+    act(() => profileButton().click());
+
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledWith('u1');
+    expect(host.textContent).toContain('Waiting for biometrics...');
+    expect(host.querySelector('input[placeholder="ENTER PIN"]')).toBeNull();
+    await act(async () => { resolve({ success: true }); });
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs in profiles saved with the old biometrics field', async () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice', fidoCredential: { rawId: 'key' } } };
+    mockAuth.loginWithBiometrics.mockResolvedValue({ success: true });
+    act(() => root.render(<LockScreen />));
+    await act(async () => { profileButton().click(); });
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledWith('u1');
+  });
+
+  it('offers to retry or use the PIN when biometrics is cancelled or fails', async () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice', biometricCredential: { method: 'native' } } };
+    mockAuth.loginWithBiometrics.mockResolvedValue({ success: false, message: 'Biometrics cancelled.' });
+    act(() => root.render(<LockScreen />));
+    await act(async () => { profileButton().click(); });
+
+    const dialog = host.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain("BIOMETRICS DIDN'T WORK");
+    expect(dialog.textContent).toContain('Biometrics cancelled.');
+    expect(host.querySelector('input[placeholder="ENTER PIN"]')).toBeNull();
+
+    mockAuth.loginWithBiometrics.mockResolvedValueOnce({ success: false, message: 'Fingerprint not recognised.' });
+    await act(async () => { clickText(host, 'TRY BIOMETRICS AGAIN'); });
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alertdialog"]')!.textContent).toContain('Fingerprint not recognised.');
+
+    clickText(host, 'USE PIN INSTEAD');
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(host.querySelector('input[placeholder="ENTER PIN"]')).not.toBeNull();
+
+    mockAuth.loginWithBiometrics.mockResolvedValueOnce({ success: true });
+    await act(async () => { biometricButton()!.click(); });
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledTimes(3);
+  });
+
+  it('can switch user from the failure screen', async () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice', biometricCredential: { method: 'native' } } };
+    mockAuth.loginWithBiometrics.mockResolvedValue({ success: false, message: 'Biometrics cancelled.' });
+    act(() => root.render(<LockScreen />));
+    await act(async () => { profileButton().click(); });
+    clickText(host, 'SWITCH USER');
+    expect(host.textContent).toContain('SELECT PROFILE');
+    await act(async () => { profileButton().click(); });
+    expect(mockAuth.loginWithBiometrics).toHaveBeenCalledTimes(2);
   });
 });

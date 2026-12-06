@@ -79,6 +79,87 @@ npm run android:open      # open the project in Android Studio
 npm run android:release   # build a signed release APK
 ```
 
+The release APK is saved to `android/app/build/outputs/apk/release/app-release.apk`. It is only
+signed if `android/keystore.properties` exists. Without that file the build produces
+`app-release-unsigned.apk` instead, which Android won't install.
+
+### Installing on a phone without the Play Store
+
+This puts the signed release APK straight onto your phone (sideloading). You need Developer
+options turned on, and `adb` installed on the computer (it comes with Android Studio's platform
+tools).
+
+1. **Build the APK.** From the project root:
+
+   ```bash
+   npm run android:release
+   ```
+
+   Check that `android/app/build/outputs/apk/release/app-release.apk` exists. If you only see
+   `app-release-unsigned.apk`, signing isn't set up. See [Signing setup](#signing-setup).
+
+2. **Turn on USB debugging.** On the phone, go to **Settings → System → Developer options** and
+   switch on **USB debugging**. The menu path varies by manufacturer.
+
+3. **Connect the phone.** Plug it in with a USB cable that carries data, not just charge. If the
+   phone asks what the USB connection is for, choose **File transfer**. When **Allow USB
+   debugging?** appears, tick **Always allow from this computer** and tap **Allow**.
+
+4. **Check the computer can see the phone:**
+
+   ```bash
+   adb devices
+   ```
+
+   The phone should be listed with `device` next to it. If it says `unauthorized`, unlock the
+   phone and accept the prompt from step 3. If nothing is listed, try another cable or USB port.
+
+5. **Install the app:**
+
+   ```bash
+   adb install -r android/app/build/outputs/apk/release/app-release.apk
+   ```
+
+   `-r` replaces an existing install and keeps its data, so the same command works for updates.
+   When you see `Success`, open **Eros** from the app drawer.
+
+**Without a cable:** copy `app-release.apk` to the phone (for example through Google Drive, email,
+or USB file transfer) and tap it in the **Files** app. The first time, Android asks you to allow
+that app to **Install unknown apps**. Allow it, go back, and tap **Install**. If Play Protect
+warns that the app is unrecognised, tap **More details → Install anyway**.
+
+#### Installing updates
+
+- Rebuild with `npm run android:release` and run the same `adb install -r` command. Your data is
+  kept.
+- Every update must be signed with the **same keystore**. If the key changes, Android refuses the
+  update with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only fix is to uninstall the app, which
+  **deletes all app data**. Export a backup from **Settings → Data Backup** before doing that.
+- Back up `android/app/release-key.keystore` and `android/keystore.properties` somewhere safe
+  outside the repository. Both are git-ignored, so if you lose them you can't update the
+  installed app.
+- To label versions, increase `versionCode` (a whole number) and `versionName` in
+  [`android/app/build.gradle`](android/app/build.gradle) before building. If `versionCode` is lower
+  than the installed version, the install fails with `INSTALL_FAILED_VERSION_DOWNGRADE`.
+
+#### Signing setup
+
+Only needed if `android/keystore.properties` doesn't exist yet. Generate a key once:
+
+```bash
+keytool -genkey -v -keystore android/app/release-key.keystore \
+  -alias eros -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create `android/keystore.properties`. `storeFile` is relative to `android/app/`:
+
+```properties
+storeFile=release-key.keystore
+storePassword=<your keystore password>
+keyAlias=eros
+keyPassword=<your key password>
+```
+
 ### Biometrics
 
 Users turn on fingerprint sign-in in **Settings → Sign-in options → Set up biometrics**, then use

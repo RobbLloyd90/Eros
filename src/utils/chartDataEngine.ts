@@ -1,5 +1,5 @@
 import { MONTH_NAMES } from '../config';
-import type { GlobalLedger, ChartDataPoint, LineChartData, ThemeType, ChartConfig, ChartSource } from '../types';
+import type { GlobalLedger, ChartDataPoint, LineChartData, ThemeType, ChartConfig, ChartSource, MonthlyLedger } from '../types';
 
 const CHART_SOURCE_LABELS: Record<ChartSource, string> = {
   food: 'Food Budget (By Category)',
@@ -17,28 +17,58 @@ const CHART_SOURCE_LABELS: Record<ChartSource, string> = {
 // Charts no longer have a manually-typed title; this derives one from the selected data source.
 export const getChartSourceLabel = (source: ChartSource): string => CHART_SOURCE_LABELS[source] || 'Chart';
 
-export const getChartData = (source: string, activeMonthData: any, theme: ThemeType): ChartDataPoint[] => {
+const CHART_COLORS = ['#10b981', '#0ea5e9', '#a855f7', '#f43f5e', '#f97316', '#eab308', '#8b5cf6'];
+
+const sliceColor = (theme: ThemeType, index: number) =>
+  theme === 'nothing_glow' && index === 0 ? '#CEFF00' : theme === 'nothing_os' ? (index % 2 === 0 ? '#fff' : '#555') : CHART_COLORS[index % CHART_COLORS.length];
+
+const toAmount = (value: unknown) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : 0;
+};
+
+/**
+ * Totals per label for one month, ready for a pie or bar chart. Labels are grouped case-insensitively,
+ * missing/invalid amounts count as 0, and only positive totals are kept, since a pie can't show a
+ * refund or a zero slice.
+ */
+const buildPoints = (totals: Array<[string, number]>, theme: ThemeType): ChartDataPoint[] => {
+  const grouped = new Map<string, { label: string; value: number }>();
+  totals.forEach(([label, value]) => {
+    const name = label.trim() || 'Other';
+    const key = name.toLowerCase();
+    const current = grouped.get(key) ?? { label: name, value: 0 };
+    current.value += value;
+    grouped.set(key, current);
+  });
+  const positive = [...grouped.values()]
+    .map((point) => ({ ...point, value: Math.round(point.value * 100) / 100 }))
+    .filter((point) => point.value > 0)
+    .sort((a, b) => b.value - a.value);
+  const total = positive.reduce((sum, point) => sum + point.value, 0);
+  return positive.map((point, i) => ({ ...point, percentage: (point.value / total) * 100, color: sliceColor(theme, i) }));
+};
+
+/** Pie/bar data for the given month: food by category, outgoings by item (with the food total), incoming by source. */
+export const getChartData = (source: string, activeMonthData: MonthlyLedger | undefined, theme: ThemeType): ChartDataPoint[] => {
   if (!activeMonthData) return [];
-  const chartColors = ['#10b981', '#0ea5e9', '#a855f7', '#f43f5e', '#f97316', '#eab308', '#8b5cf6'];
+  const food = activeMonthData.food || [];
 
   if (source === 'food') {
-    const totals: Record<string, number> = {};
-    (activeMonthData.food || []).forEach((f: any) => totals[f.category || 'Other'] = (totals[f.category || 'Other'] || 0) + f.price);
-    const totalSpend = Object.values(totals).reduce((a: number, b: number) => a + b, 0);
-
-    return Object.keys(totals).map((cat, i) => ({
-      label: cat, value: totals[cat], percentage: totalSpend ? (totals[cat] / totalSpend) * 100 : 0,
-      color: theme === 'nothing_glow' && i === 0 ? '#CEFF00' : theme === 'nothing_os' ? (i % 2 === 0 ? '#fff' : '#555') : chartColors[i % chartColors.length]
-    })).sort((a, b) => b.value - a.value);
+    return buildPoints(food.map((f) => [f.category || 'Other', toAmount(f.price)]), theme);
   }
 
   if (source === 'outflows' || source === 'inflows') {
-    const dataArr = activeMonthData.data[source] || [];
-    const totalSpend = dataArr.reduce((sum: number, e: any) => sum + e.actual, 0);
-    return dataArr.map((e: any, i: number) => ({
-      label: e.name, value: e.actual, percentage: totalSpend ? (e.actual / totalSpend) * 100 : 0,
-      color: theme === 'nothing_glow' && i === 0 ? '#CEFF00' : theme === 'nothing_os' ? (i % 2 === 0 ? '#fff' : '#555') : chartColors[i % chartColors.length]
-    })).sort((a: ChartDataPoint, b: ChartDataPoint) => b.value - a.value);
+    const entries = activeMonthData.data?.[source] || [];
+    const points: Array<[string, number]> = entries
+      .filter((e) => !(source === 'outflows' && e.id === 'fluid-food'))
+      .map((e) => [e.name || 'Other', toAmount(e.actual)]);
+    // Match the dashboard's Outgoings total, which includes the month's food spending.
+    if (source === 'outflows') {
+      const foodTotal = food.reduce((sum, f) => sum + toAmount(f.price), 0);
+      if (foodTotal > 0) points.push(['Food Budget', foodTotal]);
+    }
+    return buildPoints(points, theme);
   }
   return [];
 };
