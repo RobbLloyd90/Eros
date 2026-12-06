@@ -4,6 +4,7 @@ import { db } from '../storage/database';
 import { getLastWorkingDayOfMonth, getLastWorkingFridayOfMonth, calculateMonthlySavingsInterest, calculateDailyDebtInterest, getDaysBetweenDates, addOneMonthPreservingCadence, FALLBACK_DEBT_ACCRUAL_DAYS } from '../utils/dataEngine';
 import type { GlobalLedger, UserProfile, SavingsEntry, DebtEntry, Goal } from '../types';
 import { getPreviousMonthKey } from './useRecurringEntriesEffect';
+import { debtIdentity, savingsIdentity } from '../utils/accountIdentity';
 
 /**
  * Initializes the ledger data for the current user and handles the rollover 
@@ -126,7 +127,8 @@ export function useSavingsCarryoverEffect(
     const removedIds = new Set([...(currentMonthData.removedIds || []), ...(ledger[prevMonthKey]?.removedIds || [])]);
 
     // Only roll forward accounts that haven't already been carried into this month or been tombstoned
-    const missing = prevSavings.filter(prevEntry => !currentSavings.some(cur => cur.id === prevEntry.id) && !removedIds.has(prevEntry.id));
+    // Match by id or by name + category, so an account re-entered (or imported) with a new id isn't duplicated.
+    const missing = prevSavings.filter(prevEntry => !currentSavings.some(cur => cur.id === prevEntry.id || savingsIdentity(cur) === savingsIdentity(prevEntry)) && !removedIds.has(prevEntry.id));
 
     if (missing.length > 0) {
       console.log(`[SAVINGS CARRYOVER] Rolling ${missing.length} savings account(s) forward into ${activeMonthKey}...`);
@@ -247,7 +249,7 @@ export function useDebtCarryoverEffect(
     const currentDebt = currentMonthData.data.debt || [];
     const removedIds = new Set([...(currentMonthData.removedIds || []), ...(ledger[prevMonthKey]?.removedIds || [])]);
 
-    const missing = prevDebt.filter(prevEntry => !currentDebt.some(cur => cur.id === prevEntry.id) && !removedIds.has(prevEntry.id));
+    const missing = prevDebt.filter(prevEntry => !currentDebt.some(cur => cur.id === prevEntry.id || debtIdentity(cur) === debtIdentity(prevEntry)) && !removedIds.has(prevEntry.id));
 
     if (missing.length > 0) {
       console.log(`[DEBT CARRYOVER] Rolling ${missing.length} debt(s) forward into ${activeMonthKey}...`);

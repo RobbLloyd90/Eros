@@ -46,6 +46,14 @@ describe('getMissingRecurringEntries', () => {
     expect(getMissingRecurringEntries({ '2026-04': previous, '2026-05': current }, '2026-05', 'outflows')).toEqual([rent]);
   });
 
+  it('skips a recurring entry when the month already has one with the same name', () => {
+    const previous = emptyMonth();
+    previous.data.inflows.push(salary);
+    const current = emptyMonth();
+    current.data.inflows.push({ id: 'imported', name: ' salary ', actual: 1900 });
+    expect(getMissingRecurringEntries({ '2026-04': previous, '2026-05': current }, '2026-05', 'inflows')).toEqual([]);
+  });
+
   it('honours tombstones recorded in the active month and returns nothing without history', () => {
     const previous = emptyMonth();
     previous.data.inflows.push(salary);

@@ -13,23 +13,30 @@ const formatMonth = (monthKey: string) => {
 export const describeImport = (parsed: ParsedWorkbook, summary: ImportSummary | null): ImportStatus => {
   const details = [
     ...parsed.skippedSheets.map(({ sheet, reason }) => `Skipped sheet "${sheet}": ${reason}`),
-    ...parsed.rowErrors.map(({ sheet, row, reason }) => `${sheet} row ${row}: ${reason}`)
+    ...parsed.rowErrors.map(({ sheet, row, reason }) => `${sheet} row ${row}: ${reason}`),
+    ...parsed.corrections.map(({ sheet, row, reason }) => `${sheet} row ${row}: ${reason}`)
   ];
   const totalAdded = summary ? Object.values(summary.added).reduce((sum, count) => sum + count, 0) : 0;
 
-  if (!summary || (totalAdded === 0 && summary.duplicates === 0)) {
+  if (!summary || (totalAdded === 0 && summary.duplicates === 0 && summary.updated === 0 && summary.filled === 0 && summary.removed === 0)) {
     return { tone: 'error', message: 'Nothing imported. Check the sheet names and column headers.', details };
   }
 
   const sections = (Object.keys(summary.added) as ImportSection[])
     .filter((section) => summary.added[section] > 0)
     .map((section) => `${summary.added[section]} ${IMPORT_SECTIONS[section].title}`);
+  const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+  const changed = totalAdded + summary.updated + summary.filled + summary.removed;
   const parts = [
-    totalAdded > 0 ? `Imported ${sections.join(', ')} into ${summary.months.map(formatMonth).join(', ')}.` : 'No new entries to import.',
-    summary.duplicates > 0 ? `${summary.duplicates} already-existing row${summary.duplicates === 1 ? '' : 's'} skipped.` : ''
+    totalAdded > 0 ? `Imported ${sections.join(', ')} into ${summary.months.map(formatMonth).join(', ')}.` : changed === 0 ? 'No new entries to import.' : '',
+    summary.updated > 0 ? `Updated ${plural(summary.updated, 'existing savings/debt entry', 'existing savings/debt entries')}.` : '',
+    summary.filled > 0 ? `Added ${plural(summary.filled, '0-value row')} for months where an account was missing.` : '',
+    summary.removed > 0 ? `Removed ${plural(summary.removed, 'savings/debt entry', 'savings/debt entries')} not in the spreadsheet for those months.` : '',
+    summary.duplicates > 0 ? `${plural(summary.duplicates, 'already-existing row')} skipped.` : ''
   ].filter(Boolean);
 
-  return { tone: details.length > 0 || totalAdded === 0 ? 'warning' : 'success', message: parts.join(' '), details };
+  const hasProblems = parsed.skippedSheets.length > 0 || parsed.rowErrors.length > 0;
+  return { tone: hasProblems || changed === 0 ? 'warning' : 'success', message: parts.join(' '), details };
 };
 
 /** Reads an .xlsx workbook and imports its Incoming/Outgoings/Savings/Credit Debt/Food Budget sheets. */

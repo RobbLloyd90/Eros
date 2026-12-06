@@ -125,8 +125,7 @@ describe('parseWorkbook', () => {
     expect(may.inflows).toEqual([{ id: '', name: 'Salary', category: 'Salary', expected: 2000, actual: 2000 }]);
     expect(may.outflows).toEqual([{ id: '', name: 'Rent', category: 'Housing', expected: 900, actual: 900, tag: 'fixed' }]);
     expect(may.savings).toEqual([{
-      id: '', name: 'ISA', currentBalance: 1000, contribution: 100, interestEarned: 3.25,
-      isRecurringContribution: false, isFixedInterestRate: false
+      id: '', name: 'ISA', currentBalance: 1000, contribution: 100, interestEarned: 3.25
     }]);
     expect(may.debt).toEqual([{ id: '', name: 'Card', currentBalance: 500, minimumPayment: 25, interestAccrued: 7.5, actualPayment: 50 }]);
     expect(may.food).toEqual([
@@ -256,8 +255,8 @@ describe('mergeImportedMonths', () => {
     expect(next['2026-05'].data.outflows).toEqual([{ id: 'id-0', name: 'Rent', actual: 900 }]);
     expect(next['2026-05'].food).toEqual([expect.objectContaining({ id: 'id-1', item: 'Tea' })]);
     expect(next['2026-06']).toEqual(expect.objectContaining({ goals: [], food: [] }));
-    expect(next['2026-06'].data.savings).toEqual([{ id: 'id-2', name: 'ISA', currentBalance: 10 }]);
-    expect(summary).toEqual({ added: { inflows: 0, outflows: 1, savings: 1, debt: 0, food: 1 }, duplicates: 0, months: ['2026-05', '2026-06'] });
+    expect(next['2026-06'].data.savings).toEqual([{ id: 'id-2', name: 'ISA', currentBalance: 10, isRecurringContribution: false, isFixedInterestRate: false }]);
+    expect(summary).toEqual({ added: { inflows: 0, outflows: 1, savings: 1, debt: 0, food: 1 }, updated: 0, filled: 0, removed: 0, duplicates: 0, months: ['2026-05', '2026-06'] });
     expect(may.data.outflows).toEqual([]);
   });
 

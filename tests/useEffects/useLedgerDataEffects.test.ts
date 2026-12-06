@@ -177,6 +177,27 @@ describe('useLedgerDataEffects', () => {
       expect(next['2026-03']).toBe(march);
     });
 
+    it('does not carry savings or debt into a month that already has the same account under another id', () => {
+      const april = emptyMonth(), may = emptyMonth();
+      april.data.savings.push(
+        { id: 'a1', name: 'Acorn Saver', category: 'Lifetime ISA', currentBalance: 100 },
+        { id: 'a2', name: 'Acorn Saver', category: 'Regular Saver', currentBalance: 20 }
+      );
+      april.data.debt.push({ id: 'd1', name: 'Harbour Loan', currentBalance: 900 });
+      may.data.savings.push({ id: 'b1', name: 'acorn saver', category: 'Lifetime ISA', currentBalance: 110 });
+      may.data.debt.push({ id: 'd2', name: 'HARBOUR LOAN', currentBalance: 850 });
+      const ledger = { '2026-04': april, '2026-05': may };
+      const savingsSetter = jest.fn(), debtSetter = jest.fn();
+
+      mount(() => {
+        useSavingsCarryoverEffect(user, ledger, '2026-05', savingsSetter);
+        useDebtCarryoverEffect(user, ledger, 2026, 5, '2026-05', debtSetter);
+      });
+
+      expect(applyUpdate(savingsSetter, ledger)['2026-05'].data.savings.map((s) => s.id)).toEqual(['b1', 'a2']);
+      expect(debtSetter).not.toHaveBeenCalled();
+    });
+
     it('carries goals as clones while preserving existing goals', () => {
       const previous = emptyMonth();
       const goal = { id: 'g1', name: 'House', targetAmount: 100, targetDate: '2027-01', linkedSavings: ['s'] };

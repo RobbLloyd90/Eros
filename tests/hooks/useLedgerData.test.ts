@@ -343,7 +343,7 @@ describe('useLedgerData', () => {
       });
     });
 
-    expect(summary).toEqual({ added: { inflows: 2, outflows: 0, savings: 0, debt: 0, food: 0 }, duplicates: 1, months: ['2026-05'] });
+    expect(summary).toEqual({ added: { inflows: 2, outflows: 0, savings: 0, debt: 0, food: 0 }, updated: 0, filled: 0, removed: 0, duplicates: 1, months: ['2026-05'] });
     expect(result.activeData.inflows.map((e) => e.id)).toEqual(['imp_1778846400000_0', 'imp_1778846400000_1']);
     expect(result.activeData.outflows).toEqual([{ id: 'rent', name: 'Rent', actual: 900 }]);
   });

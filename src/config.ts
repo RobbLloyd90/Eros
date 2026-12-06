@@ -48,36 +48,38 @@ export const BLADE_CONFIG = [
 export const INITIAL_LEDGER: GlobalLedger = {
   '2026-05': {
     data: {
-      inflows: [{ id: '1', name: 'Salary (Answer Digital)', expected: 1964.28, actual: 1861.7 }],
+      inflows: [{ id: '1', name: 'Salary (Example Ltd)', expected: 2100.0, actual: 2050.0 }],
       outflows: [
-        { id: '2', name: 'Housing Infrastructure (Rent)', expected: 287.5, actual: 287.5, tag: 'fixed' },
-        { id: '3', name: 'Groceries & Supplies', expected: 200.0, actual: 261.03, tag: 'fluid' },
+        { id: '2', name: 'Housing Infrastructure (Rent)', expected: 650.0, actual: 650.0, tag: 'fixed' },
+        { id: '3', name: 'Groceries & Supplies', expected: 200.0, actual: 215.4, tag: 'fluid' },
         { id: 'fluid-food', name: 'Food Budget', expected: 200.0, actual: 14.5, tag: 'fluid' }
       ],
       savings: [
         {
           id: 's1',
-          name: 'Lifetime ISA (Tembo)',
-          interestRate: 4.3,
+          name: 'Lifetime ISA',
+          category: 'Lifetime ISA',
+          interestRate: 4.0,
           contribution: 100,
-          currentBalance: 5102.37,
-          interestEarned: 18.28
+          currentBalance: 3000.0,
+          interestEarned: 10.0
         },
         {
           id: 's2',
-          name: 'Chase Liquid',
-          interestRate: 4.1,
-          contribution: 360,
-          currentBalance: 1015.0,
-          interestEarned: 3.46
+          name: 'Easy Access Saver',
+          category: 'Cash Savings',
+          interestRate: 3.5,
+          contribution: 150,
+          currentBalance: 800.0,
+          interestEarned: 2.33
         }
       ],
       debt: [
         {
           id: 'd1',
-          name: 'Credit Card (Amex)',
-          interestRate: 22.4,
-          currentBalance: 1250.0,
+          name: 'Credit Card',
+          interestRate: 22.0,
+          currentBalance: 900.0,
           minimumPayment: 45.0,
           actualPayment: 150.0
         }

@@ -43,7 +43,7 @@ describe('SettingsView', () => {
     mockAppState = {
       theme: 'cybercore', tStyle, isLight: false, handleThemeChange: jest.fn(),
       privacySettings: { savings: 'on', credit: 'on' }, setPrivacySettings: jest.fn(),
-      importEntries: jest.fn(() => ({ added: { inflows: 1, outflows: 0, savings: 0, debt: 0, food: 0 }, duplicates: 0, months: ['2026-05'] }))
+      importEntries: jest.fn(() => ({ added: { inflows: 1, outflows: 0, savings: 0, debt: 0, food: 0 }, updated: 0, filled: 0, removed: 0, duplicates: 0, months: ['2026-05'] }))
     };
     mockAuth = {
       currentUser: { id: 'u1', name: 'Alice Smith' }, logout: jest.fn(), deleteAccount: jest.fn(),

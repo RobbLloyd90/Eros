@@ -23,11 +23,11 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
   // Stable identities matter: useCurrentUserEffect lists these setters as dependencies.
   const setHomeYear = useCallback((year: number) => {
     setCurrentYear(year);
-    setHomePeriod((prev) => ({ ...prev, year }));
+    setHomePeriod((prev) => (prev.year === year ? prev : { ...prev, year }));
   }, []);
   const setHomeMonth = useCallback((month: number) => {
     setCurrentMonth(month);
-    setHomePeriod((prev) => ({ ...prev, month }));
+    setHomePeriod((prev) => (prev.month === month ? prev : { ...prev, month }));
   }, []);
   const goToCurrentMonth = useCallback(() => {
     setCurrentYear(homePeriod.year);

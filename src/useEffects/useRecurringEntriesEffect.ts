@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { Entry, GlobalLedger, MonthlyLedger, UserProfile } from '../types';
+import { flowIdentity } from '../utils/accountIdentity';
 
 export type RecurringBlade = 'inflows' | 'outflows';
 
@@ -26,7 +27,7 @@ export const cloneRecurringEntry = (entry: Entry): Entry => ({
 
 /**
  * Entries still flagged recurring in the latest earlier month that are absent from the active
- * month and not tombstoned. Only the source month's flag matters, so unticking "recurring" stops
+ * month (by id or by name) and not tombstoned. Only the source month's flag matters, so unticking "recurring" stops
  * future copies while leaving every earlier month untouched.
  */
 export const getMissingRecurringEntries = (
@@ -43,7 +44,8 @@ export const getMissingRecurringEntries = (
   const removedIds = new Set([...(currentMonth?.removedIds || []), ...(prevMonth.removedIds || [])]);
 
   return (prevMonth.data[bladeId] || []).filter(
-    (entry) => entry.isRecurring && !removedIds.has(entry.id) && !currentEntries.some((current) => current.id === entry.id)
+    (entry) => entry.isRecurring && !removedIds.has(entry.id) &&
+      !currentEntries.some((current) => current.id === entry.id || flowIdentity(current) === flowIdentity(entry))
   );
 };
 

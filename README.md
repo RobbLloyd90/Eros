@@ -186,11 +186,34 @@ Alternative header spellings that are also recognised: `Name` (for Entry Name), 
 - **Food items** are dated the **1st of that month** and keep the category from the sheet.
 - **Outgoings** are tagged **fixed**. Nothing is marked as recurring; edit an entry in the app
   afterwards if it should repeat.
-- **Rows that already exist are skipped**, so importing the same file twice is safe. A row
-  counts as existing if that month already has an entry in the same section with the same name
-  (not case-sensitive), or for food the same store, item, and price.
-- Repeated identical rows in one file are all imported (for example, two £3.40 lattes in the same
-  month), as long as they aren't already in the app.
+- **Incoming, Outgoings, and Food Budget** rows belong only to their own month; nothing is
+  copied into other months. A row that already exists in that month is skipped, so importing the
+  same file twice is safe. It counts as existing if that month already has an entry in the same
+  section with the same name (not case-sensitive), or for food the same store, item, and price.
+  Repeated identical rows in one file are all imported (for example, two £3.40 lattes in the
+  same month), as long as they aren't already in the app.
+- **Savings and Credit Debt** rows are treated as accounts that continue month to month:
+  - A savings account is the same account in every month if it has the same **Entry Name and
+    Category** (not case-sensitive; abbreviations like `LISA` match `Lifetime ISA`). One bank can
+    hold several accounts, for example an ISA and a regular saver. A debt is the same account if it
+    has the same **Entry Name**.
+  - **The spreadsheet replaces savings and debt for every month it covers.** After importing,
+    that month's savings and debt are exactly the accounts on the sheet. Any other savings or
+    debt already in that month (old imports, entries added by hand, or copies carried over from
+    the previous month) is removed and can't be carried back in. Incoming, Outgoings, Food,
+    goals, and months the sheet doesn't cover are not touched.
+  - Each account keeps one identity across all months, so it is never duplicated when you open a
+    month. If the account was already in that month, it keeps its identity and your own settings
+    (interest rate, recurring contribution, payment date, links to goals) while taking the
+    sheet's values.
+  - If the sheet has **two rows for the same account in the same month**, the later row is used
+    and the summary lists the row that was ignored.
+  - If an account is **missing from a month**, from its first appearance up to the last month on
+    that sheet, it is kept with **0 values**. Months before an account first appears are left
+    alone.
+  - **Category typos are fixed** when the same account name in the month before or after has a
+    similar, more common spelling that isn't already used in this month (for example
+    `Reagular Saver` becomes `Regular Saver`). Each correction is listed in the import summary.
 - **Invalid rows don't stop the import.** Valid rows are added, and the summary lists every
   skipped sheet and every rejected row with its spreadsheet row number. Fix those rows and
   import the file again; already-imported rows will be skipped.

@@ -8,12 +8,12 @@ jest.mock('read-excel-file/browser', () => ({ __esModule: true, default: jest.fn
 
 const mockRead = readXlsxFile as unknown as jest.Mock;
 const noAdds = { inflows: 0, outflows: 0, savings: 0, debt: 0, food: 0 };
-const emptyParse: ParsedWorkbook = { months: {}, skippedSheets: [], rowErrors: [] };
+const emptyParse: ParsedWorkbook = { months: {}, skippedSheets: [], rowErrors: [], corrections: [] };
 
 describe('describeImport', () => {
   it('summarises added sections and months as a success', () => {
     expect(describeImport(emptyParse, {
-      added: { ...noAdds, inflows: 2, food: 3 }, duplicates: 0, months: ['2026-05', '2026-06']
+      added: { ...noAdds, inflows: 2, food: 3 }, updated: 0, filled: 0, removed: 0, duplicates: 0, months: ['2026-05', '2026-06']
     })).toEqual({ tone: 'success', message: 'Imported 2 Incoming, 3 Food Budget into MAY 2026, JUN 2026.', details: [] });
   });
 
@@ -21,24 +21,45 @@ describe('describeImport', () => {
     const parsed: ParsedWorkbook = {
       months: {},
       skippedSheets: [{ sheet: 'Notes', reason: 'Not an importable section' }],
-      rowErrors: [{ sheet: 'Savings', row: 4, reason: 'Entry Name is required' }]
+      rowErrors: [{ sheet: 'Savings', row: 4, reason: 'Entry Name is required' }],
+      corrections: []
     };
-    expect(describeImport(parsed, { added: { ...noAdds, savings: 1 }, duplicates: 1, months: ['2026-05'] })).toEqual({
+    expect(describeImport(parsed, { added: { ...noAdds, savings: 1 }, updated: 0, filled: 0, removed: 0, duplicates: 1, months: ['2026-05'] })).toEqual({
       tone: 'warning',
       message: 'Imported 1 Savings into MAY 2026. 1 already-existing row skipped.',
       details: ['Skipped sheet "Notes": Not an importable section', 'Savings row 4: Entry Name is required']
     });
   });
 
+  it('reports updated accounts, 0-value rows, and corrected typos', () => {
+    const parsed: ParsedWorkbook = {
+      ...emptyParse,
+      corrections: [{ sheet: 'Savings', row: 3, reason: 'Category "Reguler Saver" corrected to "Regular Saver" to match neighbouring months' }]
+    };
+    expect(describeImport(parsed, { added: noAdds, updated: 1, filled: 2, removed: 0, duplicates: 0, months: ['2026-05'] })).toEqual({
+      tone: 'success',
+      message: 'Updated 1 existing savings/debt entry. Added 2 0-value rows for months where an account was missing.',
+      details: ['Savings row 3: Category "Reguler Saver" corrected to "Regular Saver" to match neighbouring months']
+    });
+    expect(describeImport(emptyParse, { added: noAdds, updated: 3, filled: 1, removed: 0, duplicates: 0, months: ['2026-05'] }).message)
+      .toBe('Updated 3 existing savings/debt entries. Added 1 0-value row for months where an account was missing.');
+  });
+
+  it('reports entries removed because the sheet replaced them', () => {
+    expect(describeImport(emptyParse, { added: noAdds, updated: 0, filled: 0, removed: 1, duplicates: 0, months: ['2026-05'] }).message)
+      .toBe('Removed 1 savings/debt entry not in the spreadsheet for those months.');
+    expect(describeImport(emptyParse, { added: noAdds, updated: 0, filled: 0, removed: 2, duplicates: 0, months: ['2026-05'] }).tone).toBe('success');
+  });
+
   it('warns when every row already existed', () => {
-    expect(describeImport(emptyParse, { added: noAdds, duplicates: 3, months: ['2026-05'] })).toEqual({
+    expect(describeImport(emptyParse, { added: noAdds, updated: 0, filled: 0, removed: 0, duplicates: 3, months: ['2026-05'] })).toEqual({
       tone: 'warning', message: 'No new entries to import. 3 already-existing rows skipped.', details: []
     });
   });
 
   it('errors when nothing could be imported', () => {
     expect(describeImport(emptyParse, null).tone).toBe('error');
-    expect(describeImport(emptyParse, { added: noAdds, duplicates: 0, months: [] }).message)
+    expect(describeImport(emptyParse, { added: noAdds, updated: 0, filled: 0, removed: 0, duplicates: 0, months: [] }).message)
       .toBe('Nothing imported. Check the sheet names and column headers.');
   });
 });
@@ -65,7 +86,7 @@ describe('useSpreadsheetImport', () => {
       sheet: 'Incoming',
       data: [['Entry Name', 'Category', 'Expected', 'Actual', 'Month'], ['Salary', '', 2000, 2000, '2026-05']]
     }]);
-    importEntries.mockReturnValue({ added: { ...noAdds, inflows: 1 }, duplicates: 0, months: ['2026-05'] });
+    importEntries.mockReturnValue({ added: { ...noAdds, inflows: 1 }, updated: 0, filled: 0, removed: 0, duplicates: 0, months: ['2026-05'] });
 
     await act(async () => { await result.importFile(file); });
 
