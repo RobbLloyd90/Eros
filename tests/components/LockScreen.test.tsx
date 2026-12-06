@@ -91,12 +91,35 @@ describe('LockScreen', () => {
     expect(host.textContent).not.toContain('Invalid PIN');
   });
 
-  it('offers biometrics only for enrolled profiles', () => {
-    mockAuth.users = { u1: { id: 'u1', name: 'Alice', fidoCredential: { rawId: 'key' } } };
+  const biometricButton = () => host.querySelector('[aria-label="Sign in with biometrics"]') as HTMLButtonElement | null;
+
+  it('offers biometrics only for profiles that set it up', () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice' } };
     act(() => root.render(<LockScreen />));
     clickText(host, 'ALICE');
-    const buttons = host.querySelectorAll('button');
-    act(() => buttons[1].dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(biometricButton()).toBeNull();
+  });
+
+  it('signs in with biometrics, including profiles saved with the old field', async () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice', fidoCredential: { rawId: 'key' } } };
+    mockAuth.loginWithBiometrics.mockResolvedValue({ success: true });
+    act(() => root.render(<LockScreen />));
+    clickText(host, 'ALICE');
+    await act(async () => { biometricButton()!.click(); });
     expect(mockAuth.loginWithBiometrics).toHaveBeenCalledWith('u1');
+    expect(host.textContent).not.toContain('Biometrics');
+  });
+
+  it('shows why biometric sign-in failed and disables the button while waiting', async () => {
+    mockAuth.users = { u1: { id: 'u1', name: 'Alice', biometricCredential: { method: 'native' } } };
+    let resolve!: (value: unknown) => void;
+    mockAuth.loginWithBiometrics.mockReturnValue(new Promise((r) => { resolve = r; }));
+    act(() => root.render(<LockScreen />));
+    clickText(host, 'ALICE');
+    act(() => { biometricButton()!.click(); });
+    expect(biometricButton()!.disabled).toBe(true);
+    await act(async () => { resolve({ success: false, message: 'Fingerprint not recognised.' }); });
+    expect(host.textContent).toContain('Fingerprint not recognised.');
+    expect(biometricButton()!.disabled).toBe(false);
   });
 });

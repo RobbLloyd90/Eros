@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Fingerprint, ArrowRight, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { getBiometricCredential } from '../utils/biometricCredential';
 import { GlobalStyles } from './GlobalStyles';
 
 export const LockScreen: React.FC = () => {
@@ -12,9 +13,19 @@ export const LockScreen: React.FC = () => {
   const [manualIsCreating, setManualIsCreating] = useState<boolean | null>(null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const userList = Object.values(users);
   const isCreating = manualIsCreating ?? userList.length === 0;
+
+  const handleBiometricLogin = async () => {
+    if (!selectedUser) return;
+    setError('');
+    setIsVerifying(true);
+    const result = await loginWithBiometrics(selectedUser);
+    setIsVerifying(false);
+    if (!result.success) setError(result.message);
+  };
 
   const handlePinSubmit = () => {
     if (!selectedUser) return;
@@ -269,10 +280,16 @@ export const LockScreen: React.FC = () => {
               >
                 UNLOCK
               </button>
-              {users[selectedUser].fidoCredential && (
+              {getBiometricCredential(users[selectedUser]) && (
                 <button
-                  onClick={() => loginWithBiometrics(selectedUser)}
+                  type="button"
+                  aria-label="Sign in with biometrics"
+                  disabled={isVerifying}
+                  onClick={handleBiometricLogin}
                   style={{
+                    minWidth: '44px',
+                    minHeight: '44px',
+                    opacity: isVerifying ? 0.6 : 1,
                     backgroundColor: 'rgba(255, 255, 255, 0.1)',
                     color: '#fff',
                     border: '1px solid rgba(255, 255, 255, 0.2)',

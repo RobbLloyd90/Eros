@@ -47,7 +47,7 @@ describe('SettingsView', () => {
     };
     mockAuth = {
       currentUser: { id: 'u1', name: 'Alice Smith' }, logout: jest.fn(), deleteAccount: jest.fn(),
-      enrollBiometrics: jest.fn().mockResolvedValue(true), removeBiometrics: jest.fn(),
+      enrollBiometrics: jest.fn().mockResolvedValue({ success: true }), removeBiometrics: jest.fn(),
       exportUserData: jest.fn(() => ({ version: 1, profile: { id: 'u1' }, ledger: {} })),
       importUserData: jest.fn(() => ({ name: 'Restored User' }))
     };
@@ -80,14 +80,34 @@ describe('SettingsView', () => {
     expect(mockAppState.setPrivacySettings).toHaveBeenNthCalledWith(2, { savings: 'on', credit: 'off' });
   });
 
-  it('reports biometric enrollment progress and completion', async () => {
-    let resolve!: (value: boolean) => void;
-    mockAuth.enrollBiometrics.mockReturnValue(new Promise<boolean>((r) => { resolve = r; }));
+  it('sets up biometrics, showing progress, and never mentions FIDO', async () => {
+    let resolve!: (value: unknown) => void;
+    mockAuth.enrollBiometrics.mockReturnValue(new Promise((r) => { resolve = r; }));
     render();
-    clickText(host, 'REGISTER DEVICE BIOMETRICS');
-    expect(host.textContent).toContain('Awaiting biometrics...');
-    await act(async () => { resolve(true); await Promise.resolve(); });
-    expect(host.textContent).toContain('Biometrics registered successfully.');
+    expect(host.textContent).not.toMatch(/fido/i);
+    expect(host.textContent).toContain('OFF: SIGN IN WITH YOUR PIN');
+    clickText(host, 'SET UP BIOMETRICS');
+    expect(host.textContent).toContain('Follow the prompt on your device...');
+    const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('WAITING FOR FINGERPRINT'))!;
+    expect(button.disabled).toBe(true);
+    await act(async () => { resolve({ success: true }); });
+    expect(host.textContent).toContain('Biometrics is on. You can now sign in with your fingerprint.');
+  });
+
+  it('shows the reason when biometric setup fails', async () => {
+    mockAuth.enrollBiometrics.mockResolvedValue({ success: false, message: 'No fingerprint is set up on this device.' });
+    render();
+    await act(async () => { clickText(host, 'SET UP BIOMETRICS'); });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('No fingerprint is set up on this device.');
+  });
+
+  it('shows biometrics as on and lets the user turn it off', () => {
+    mockAuth.currentUser = { ...mockAuth.currentUser, biometricCredential: { method: 'native' } };
+    render();
+    expect(host.textContent).toContain('ON: SIGN IN WITH YOUR FINGERPRINT');
+    clickText(host, 'REMOVE BIOMETRICS');
+    expect(mockAuth.removeBiometrics).toHaveBeenCalled();
+    expect(host.textContent).toContain('Biometrics turned off. Sign in with your PIN.');
   });
 
   it('requires explicit deletion confirmation and supports logout', () => {

@@ -79,6 +79,20 @@ npm run android:open      # open the project in Android Studio
 npm run android:release   # build a signed release APK
 ```
 
+### Biometrics
+
+Users turn on fingerprint sign-in in **Settings → Sign-in options → Set up biometrics**, then use
+the fingerprint button on the lock screen. The PIN always works as well.
+
+- **Android app:** uses the phone's own fingerprint prompt (`@capgo/capacitor-native-biometric`).
+  The phone must have a screen lock and at least one fingerprint set up in its Settings.
+  Android's in-app WebView doesn't support WebAuthn, which is why the app uses the native prompt.
+- **Browser (`npm run dev`):** uses WebAuthn, such as Windows Hello or Touch ID. This needs a
+  secure page (`https://` or `localhost`). Biometrics set up in the Android app can't be used in a
+  browser, and the reverse is also true.
+
+After adding or updating a Capacitor plugin, run `npm run android:sync` so Android picks it up.
+
 ## Importing historic budgeting data
 
 You can load past months from an Excel spreadsheet: **Settings → Data Backup → Import**, then
@@ -113,7 +127,7 @@ whole sheet is skipped and the summary lists the missing columns.
 | `Outgoings` | `Outgoing`, `Outflows` | Entry Name, Category, Expected, Actual, Month |
 | `Savings` | | Entry Name, Current Balance, Contribution, Interest Earned, Month |
 | `Credit Debt` | `Credit`, `Debt` | Entry Name, Remaining Loan Value, Min Payment, Interest Accrued, Actual Payment, Month |
-| `Food Budget` | `Food` | Store Name, Item Description, Payment Method, Price, Month |
+| `Food Budget` | `Food` | Store Name, Item Description, Category, Payment Method, Price, Month |
 
 Alternative header spellings that are also recognised: `Name` (for Entry Name), `Gategory`
 (for Category), `Minimum Payment`, `Remainig Loan Value`, `Store`, `Item`, and `Method`.
@@ -148,10 +162,10 @@ Alternative header spellings that are also recognised: `Name` (for Entry Name), 
 
 **Food Budget**
 
-| Store Name | Item Description | Payment Method | Price | Month |
-| --- | --- | --- | --- | --- |
-| Tesco | Weekly shop | Debit | 54.20 | 2026-05 |
-| Cafe Nero | Latte | Credit | 3.40 | 2026-05 |
+| Store Name | Item Description | Category | Payment Method | Price | Month |
+| --- | --- | --- | --- | --- | --- |
+| Tesco | Weekly shop | Food | Debit | 54.20 | 2026-05 |
+| Cafe Nero | Latte | Coffee | Credit | 3.40 | 2026-05 |
 
 ### Cell values
 
@@ -161,13 +175,14 @@ Alternative header spellings that are also recognised: `Name` (for Entry Name), 
 | **Amounts** | Plain numbers or text such as `£1,200.50`. Brackets mean negative: `(12.50)` → -12.50. Values are rounded to the nearest penny. A blank amount is treated as 0, except **Price**, which is required. |
 | **Payment Method** | Anything containing `cash` or `debit` becomes **Debit / Cash**; anything containing `credit` becomes **Credit**. Other values are rejected. |
 | **Entry Name / Item Description** | Required. Rows without them are reported and skipped. |
-| **Category, Store Name** | Optional; may be left blank. |
+| **Category** | Optional for Incoming and Outgoings. **Required for Food Budget**: a food row with a blank category is reported and skipped. Any text is accepted, such as `Coffee` or a custom category like `Takeaway`. |
+| **Store Name** | Optional; may be left blank. |
 
 ### What happens on import
 
 - Each row is added to the month in its **Month** column. Months that don't exist in the app yet
   are created.
-- **Food items** are dated the **1st of that month** and get the category **General**.
+- **Food items** are dated the **1st of that month** and keep the category from the sheet.
 - **Outgoings** are tagged **fixed**. Nothing is marked as recurring; edit an entry in the app
   afterwards if it should repeat.
 - **Rows that already exist are skipped**, so importing the same file twice is safe. A row

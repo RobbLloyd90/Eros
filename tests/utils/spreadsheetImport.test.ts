@@ -111,9 +111,9 @@ describe('parseWorkbook', () => {
         ['Card', 500, 25, 7.5, 50, '2026-05']
       ]),
       sheet('Food Budget', [
-        ['Store Name', 'Item Description', 'Payment Method', 'Price', 'Month'],
-        ['Cafe', 'Latte', 'cash', 3.4, '2026-05'],
-        ['Market', 'Groceries', 'Credit card', '45.10', '2026-05']
+        ['Category', 'Store Name', 'Item Description', 'Payment Method', 'Price', 'Month'],
+        ['Coffee','Cafe', 'Latte', 'cash', 3.4, '2026-05'],
+        ['Food', 'Market', 'Groceries', 'Credit card', '45.10', '2026-05']
       ])
     ]);
 
@@ -130,8 +130,8 @@ describe('parseWorkbook', () => {
     }]);
     expect(may.debt).toEqual([{ id: '', name: 'Card', currentBalance: 500, minimumPayment: 25, interestAccrued: 7.5, actualPayment: 50 }]);
     expect(may.food).toEqual([
-      { id: '', category: 'General', store: 'Cafe', item: 'Latte', method: 'Debit/Cash', price: 3.4, date: '2026-05-01' },
-      { id: '', category: 'General', store: 'Market', item: 'Groceries', method: 'Credit', price: 45.1, date: '2026-05-01' }
+      { id: '', category: 'Coffee', store: 'Cafe', item: 'Latte', method: 'Debit/Cash', price: 3.4, date: '2026-05-01' },
+      { id: '', category: 'Food', store: 'Market', item: 'Groceries', method: 'Credit', price: 45.1, date: '2026-05-01' }
     ]);
     expect(parsed.months['2026-06'].inflows).toEqual([{ id: '', name: 'Bonus', category: undefined, expected: 0, actual: 150 }]);
   });
@@ -161,7 +161,7 @@ describe('parseWorkbook', () => {
       { sheet: 'Notes', reason: 'Not an importable section' },
       { sheet: 'Goals', reason: 'Not an importable section' },
       { sheet: 'Savings', reason: 'Missing columns: Contribution, Interest Earned' },
-      { sheet: 'Food', reason: 'Missing columns: Store Name, Item Description, Payment Method, Price, Month' }
+      { sheet: 'Food', reason: 'Missing columns: Store Name, Item Description, Category, Payment Method, Price, Month' }
     ]);
   });
 
@@ -176,10 +176,11 @@ describe('parseWorkbook', () => {
         ['Phone', '', 20, 20, '2026-05']
       ]),
       sheet('Food Budget', [
-        ['Store Name', 'Item Description', 'Payment Method', 'Price', 'Month'],
-        ['Cafe', '', 'Cash', 3, '2026-05'],
-        ['Cafe', 'Tea', 'Cash', '', '2026-05'],
-        ['Cafe', 'Tea', 'Voucher', 2, '2026-05']
+        ['Store Name', 'Item Description', 'Category', 'Payment Method', 'Price', 'Month'],
+        ['Cafe', '', 'Drink', 'Cash', 3, '2026-05'],
+        ['Cafe', 'Tea', 'Drink', 'Cash', '', '2026-05'],
+        ['Cafe', 'Tea', 'Drink', 'Voucher', 2, '2026-05'],
+        ['Cafe', 'Tea', '  ', 'Cash', 2, '2026-05']
       ])
     ]);
 
@@ -191,7 +192,8 @@ describe('parseWorkbook', () => {
       { sheet: 'Outgoings', row: 4, reason: 'Expected "lots" is not a number' },
       { sheet: 'Food Budget', row: 2, reason: 'Item Description is required' },
       { sheet: 'Food Budget', row: 3, reason: 'Price is required' },
-      { sheet: 'Food Budget', row: 4, reason: 'Payment Method "Voucher" must be cash, debit, or credit' }
+      { sheet: 'Food Budget', row: 4, reason: 'Payment Method "Voucher" must be cash, debit, or credit' },
+      { sheet: 'Food Budget', row: 5, reason: 'Category is required' }
     ]);
   });
 

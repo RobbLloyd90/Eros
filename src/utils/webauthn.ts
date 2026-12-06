@@ -1,80 +1,46 @@
-// Helper to convert strings to standard ArrayBuffers for WebAuthn
+// Browser-only biometrics via WebAuthn (Windows Hello, Touch ID, Android Chrome, etc.).
+// Android's in-app WebView doesn't implement WebAuthn, so the app uses the native prompt there instead.
 const bufferEncode = (value: string) => new TextEncoder().encode(value);
 
-// Helper to convert ArrayBuffer to Base64 for storing in localStorage
-const bufferToBase64 = (buffer: ArrayBuffer) => {
-  return btoa(String.fromCharCode(...new Uint8Array(buffer)));
-};
+const bufferToBase64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+
+const base64ToBuffer = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 
 export const WebAuthnAPI = {
-  // 1. Registers a new Biometric Credential (FaceID/TouchID)
+  isSupported: (): boolean =>
+    typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials && window.isSecureContext,
+
+  /** Creates a device-bound credential that requires the user's fingerprint/face. Throws on failure or cancel. */
   register: async (userId: string, userName: string) => {
-    if (!window.PublicKeyCredential) {
-      throw new Error('Biometrics not supported on this device/browser.');
-    }
+    const credential = (await navigator.credentials.create({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        // rp.id is omitted so the browser uses the current site's domain.
+        rp: { name: 'Eros Budget' },
+        user: { id: bufferEncode(userId), name: userName, displayName: userName },
+        pubKeyCredParams: [
+          { alg: -7, type: 'public-key' }, // ES256
+          { alg: -257, type: 'public-key' } // RS256
+        ],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+        timeout: 60000
+      }
+    })) as PublicKeyCredential | null;
 
-    const publicKeyCredentialCreationOptions: PublicKeyCredentialCreationOptions = {
-      challenge: crypto.getRandomValues(new Uint8Array(32)), // Random challenge
-      rp: { name: 'OS Finance Core', id: window.location.hostname },
-      user: {
-        id: bufferEncode(userId),
-        name: userName,
-        displayName: userName
-      },
-      pubKeyCredParams: [
-        { alg: -7, type: 'public-key' }, // ES256
-        { alg: -257, type: 'public-key' } // RS256
-      ],
-      authenticatorSelection: {
-        authenticatorAttachment: 'platform', // Forces use of device built-in biometrics
-        userVerification: 'required'
-      },
-      timeout: 60000
-    };
-
-    try {
-      const credential = (await navigator.credentials.create({
-        publicKey: publicKeyCredentialCreationOptions
-      })) as PublicKeyCredential;
-
-      // In a real app, we send this to a server. Here, we format it for LocalStorage.
-      return {
-        id: credential.id,
-        rawId: bufferToBase64(credential.rawId),
-        publicKey: 'simulated-local-key' // Real parsing requires complex CBOR logic
-      };
-    } catch (err) {
-      console.error('FIDO Registration failed:', err);
-      throw err;
-    }
+    if (!credential) throw new Error('No credential was created.');
+    return { rawId: bufferToBase64(credential.rawId) };
   },
 
-  // 2. Authenticates a user using their saved biometric credential
-  authenticate: async (credentialId: string) => {
-    if (!window.PublicKeyCredential) {
-      throw new Error('Biometrics not supported.');
-    }
-
-    const publicKeyCredentialRequestOptions: PublicKeyCredentialRequestOptions = {
-      challenge: crypto.getRandomValues(new Uint8Array(32)),
-      allowCredentials: [
-        {
-          id: Uint8Array.from(atob(credentialId), (c) => c.charCodeAt(0)),
-          type: 'public-key'
-        }
-      ],
-      userVerification: 'required',
-      timeout: 60000
-    };
-
-    try {
-      const assertion = await navigator.credentials.get({
-        publicKey: publicKeyCredentialRequestOptions
-      });
-      return !!assertion; // If it doesn't throw, biometrics succeeded
-    } catch (err) {
-      console.error('FIDO Auth failed:', err);
-      return false;
-    }
+  /** Asks the device to verify the user against a saved credential. Throws on failure or cancel. */
+  authenticate: async (rawId: string): Promise<void> => {
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ id: base64ToBuffer(rawId), type: 'public-key' }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    });
+    if (!assertion) throw new Error('No assertion was returned.');
   }
 };

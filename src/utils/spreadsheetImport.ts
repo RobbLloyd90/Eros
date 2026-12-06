@@ -70,6 +70,7 @@ export const IMPORT_SECTIONS: Record<ImportSection, SectionSpec> = {
     columns: [
       { key: 'store', title: 'Store Name', aliases: ['storename', 'store'] },
       { key: 'item', title: 'Item Description', aliases: ['itemdescription', 'item'] },
+      { key: 'category', title: 'Category', aliases: ['category', 'gategory'] },
       { key: 'method', title: 'Payment Method', aliases: ['paymentmethod', 'method'] },
       { key: 'price', title: 'Price', aliases: ['price'] }
     ]
@@ -161,10 +162,11 @@ const buildEntry = (section: ImportSection, row: RowValues, monthKey: string): E
 
   if (section === 'food') {
     if (!text('item')) return 'Item Description is required';
+    if (!text('category')) return 'Category is required';
     if (amounts.price === undefined) return 'Price is required';
     const method = parsePaymentMethod(row.method);
     if (!method) return `Payment Method "${text('method')}" must be cash, debit, or credit`;
-    return { id: '', category: 'General', store: text('store'), item: text('item'), method, price: amounts.price, date: `${monthKey}-01` };
+    return { id: '', category: text('category'), store: text('store'), item: text('item'), method, price: amounts.price, date: `${monthKey}-01` };
   }
 
   if (!text('name')) return 'Entry Name is required';

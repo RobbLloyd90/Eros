@@ -1,8 +1,11 @@
 import React, { createContext, useContext, useState } from 'react';
 import { db } from '../storage/database';
-import { WebAuthnAPI } from '../utils/webauthn';
+import { enrollBiometrics as enrollWithDevice, verifyBiometrics } from '../utils/biometrics';
+import { getBiometricCredential } from '../utils/biometricCredential';
 import { useLoadUsersEffect } from '../useEffects/useAuthEffects';
 import type { UserProfile, ThemeType, ChartConfig, ExportedUserData, CategoryScope } from '../types';
+
+export type BiometricOutcome = { success: true } | { success: false; message: string };
 
 interface AuthContextType {
   users: Record<string, UserProfile>;
@@ -10,11 +13,11 @@ interface AuthContextType {
   currentUser: UserProfile | null;
   isAuthenticated: boolean;
   loginWithPin: (userId: string, pin: string) => boolean;
-  loginWithBiometrics: (userId: string) => Promise<boolean>;
+  loginWithBiometrics: (userId: string) => Promise<BiometricOutcome>;
   logout: () => void;
   registerUser: (name: string, pin: string, theme: ThemeType) => UserProfile;
   deleteAccount: (userId: string) => void; // New explicit layout method
-  enrollBiometrics: () => Promise<boolean>;
+  enrollBiometrics: () => Promise<BiometricOutcome>;
   removeBiometrics: () => void;
   updateTheme: (theme: ThemeType) => void;
   updateCharts: (charts: ChartConfig[]) => void;
@@ -81,20 +84,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return false;
   };
 
-  const loginWithBiometrics = async (userId: string) => {
+  const loginWithBiometrics = async (userId: string): Promise<BiometricOutcome> => {
     const user = users[userId];
-    if (!user || !user.fidoCredential) return false;
-    try {
-      const success = await WebAuthnAPI.authenticate(user.fidoCredential.rawId);
-      if (success) {
-        setCurrentUser(user);
-        setIsAuthenticated(true);
-        return true;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return false;
+    const credential = getBiometricCredential(user);
+    if (!user || !credential) return { success: false, message: 'Biometrics is not set up for this profile.' };
+    const result = await verifyBiometrics(credential);
+    if (!result.success) return result;
+    setCurrentUser(user);
+    setIsAuthenticated(true);
+    return { success: true };
   };
 
   const logout = () => {
@@ -121,26 +119,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     logout();
   };
 
-  const enrollBiometrics = async () => {
-    if (!currentUser) return false;
-    try {
-      const cred = await WebAuthnAPI.register(currentUser.id, currentUser.name);
-      const updatedUser = { ...currentUser, fidoCredential: cred };
-      db.saveUser(updatedUser);
-      setUsers(db.getUsers());
-      setCurrentUser(updatedUser);
-      return true;
-    } catch (e) {
-      return false;
-    }
+  const saveProfile = (updatedUser: UserProfile) => {
+    db.saveUser(updatedUser);
+    setUsers(db.getUsers());
+    setCurrentUser(updatedUser);
+  };
+
+  const enrollBiometrics = async (): Promise<BiometricOutcome> => {
+    if (!currentUser) return { success: false, message: 'Sign in first to set up biometrics.' };
+    const result = await enrollWithDevice(currentUser);
+    if (!result.success) return result;
+    const { fidoCredential: _legacy, ...profile } = currentUser as UserProfile & { fidoCredential?: unknown };
+    saveProfile({ ...profile, biometricCredential: result.credential });
+    return { success: true };
   };
 
   const removeBiometrics = () => {
     if (!currentUser) return;
-    const updatedUser = { ...currentUser, fidoCredential: null };
-    db.saveUser(updatedUser);
-    setUsers(db.getUsers());
-    setCurrentUser(updatedUser);
+    const { fidoCredential: _legacy, ...profile } = currentUser as UserProfile & { fidoCredential?: unknown };
+    saveProfile({ ...profile, biometricCredential: null });
   };
 
   const updateTheme = (newTheme: ThemeType) => {

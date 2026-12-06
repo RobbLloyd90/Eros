@@ -77,6 +77,9 @@ export type MonthlyLedger = {
 };
 export type GlobalLedger = Record<string, MonthlyLedger>;
 
+// 'native' = the Android app's fingerprint prompt; 'webauthn' = a browser passkey tied to this device.
+export type BiometricCredential = { method: 'native' } | { method: 'webauthn'; rawId: string };
+
 export type CategoryScope = 'food' | 'inflows' | 'outflows';
 
 export type ThemeType = 'bondi' | 'cybercore' | 'softtech' | 'aero_g3' | 'nothing_os' | 'nothing_glow';
@@ -123,7 +126,8 @@ export type UserProfile = {
   name: string;
   pinHash: string;
   theme: ThemeType;
-  fidoCredential?: any | null; 
+  // How this profile signs in with biometrics; null/absent means biometrics is off.
+  biometricCredential?: BiometricCredential | null;
   charts?: ChartConfig[];
   // User-created categories per picker; removing one hides it without touching existing entries.
   customCategories?: Partial<Record<CategoryScope, string[]>>;

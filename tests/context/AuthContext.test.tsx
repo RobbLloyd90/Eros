@@ -11,7 +11,7 @@ const db = {
   exportUser: jest.fn(),
   importUser: jest.fn()
 };
-const WebAuthnAPI = { authenticate: jest.fn(), register: jest.fn() };
+const biometrics = { enrollBiometrics: jest.fn(), verifyBiometrics: jest.fn() };
 const loadAuthContext = () => {
   const fs = require('fs') as typeof import('fs');
   const path = require('path') as typeof import('path');
@@ -39,7 +39,8 @@ const loadAuthContext = () => {
   const module = { exports: {} as Record<string, unknown> };
   const localRequire = (id: string) => {
     if (id === '../storage/database') return { db };
-    if (id === '../utils/webauthn') return { WebAuthnAPI };
+    if (id === '../utils/biometrics') return biometrics;
+    if (id === '../utils/biometricCredential') return jest.requireActual('../../src/utils/biometricCredential');
     if (id === '../useEffects/useAuthEffects') {
       return {
         useLoadUsersEffect(setUsers: (value: unknown) => void, setLoaded: (value: boolean) => void) {
@@ -126,27 +127,40 @@ describe('AuthContext', () => {
     expect(auth.isAuthenticated).toBe(true);
   });
 
-  it('handles every biometric login outcome', async () => {
+  it('handles every biometric login outcome with a reason', async () => {
     mount();
     act(() => auth.logout());
-    await expect(auth.loginWithBiometrics('missing')).resolves.toBe(false);
-    await expect(auth.loginWithBiometrics('u1')).resolves.toBe(false);
+    const notSetUp = { success: false, message: 'Biometrics is not set up for this profile.' };
+    await expect(auth.loginWithBiometrics('missing')).resolves.toEqual(notSetUp);
+    await expect(auth.loginWithBiometrics('u1')).resolves.toEqual(notSetUp);
+    expect(biometrics.verifyBiometrics).not.toHaveBeenCalled();
 
-    users.u1 = storedUser({ fidoCredential: { rawId: 'raw' } });
+    users.u1 = storedUser({ biometricCredential: { method: 'native' } });
     act(() => root.unmount());
     root = createRoot(container);
     mount();
     act(() => auth.logout());
-    (WebAuthnAPI.authenticate as jest.Mock).mockResolvedValueOnce(false);
-    await expect(auth.loginWithBiometrics('u1')).resolves.toBe(false);
-    (WebAuthnAPI.authenticate as jest.Mock).mockRejectedValueOnce(new Error('denied'));
-    await expect(auth.loginWithBiometrics('u1')).resolves.toBe(false);
-    (WebAuthnAPI.authenticate as jest.Mock).mockResolvedValueOnce(true);
-    let success = false;
-    await act(async () => { success = await auth.loginWithBiometrics('u1'); });
-    expect(success).toBe(true);
-    expect(WebAuthnAPI.authenticate).toHaveBeenLastCalledWith('raw');
+    biometrics.verifyBiometrics.mockResolvedValueOnce({ success: false, message: 'Fingerprint not recognised.' });
+    await expect(auth.loginWithBiometrics('u1')).resolves.toEqual({ success: false, message: 'Fingerprint not recognised.' });
+    expect(auth.isAuthenticated).toBe(false);
+
+    biometrics.verifyBiometrics.mockResolvedValueOnce({ success: true, credential: { method: 'native' } });
+    let result: unknown;
+    await act(async () => { result = await auth.loginWithBiometrics('u1'); });
+    expect(result).toEqual({ success: true });
+    expect(biometrics.verifyBiometrics).toHaveBeenLastCalledWith({ method: 'native' });
     expect(auth.currentUser?.id).toBe('u1');
+    expect(auth.isAuthenticated).toBe(true);
+  });
+
+  it('still signs in profiles saved with the old biometrics field', async () => {
+    users.u1 = storedUser({ fidoCredential: { id: 'x', rawId: 'legacy-raw' } } as Partial<UserProfile>);
+    mount();
+    act(() => auth.logout());
+    biometrics.verifyBiometrics.mockResolvedValueOnce({ success: true, credential: { method: 'webauthn', rawId: 'legacy-raw' } });
+    await act(async () => { await auth.loginWithBiometrics('u1'); });
+    expect(biometrics.verifyBiometrics).toHaveBeenCalledWith({ method: 'webauthn', rawId: 'legacy-raw' });
+    expect(auth.isAuthenticated).toBe(true);
   });
 
   it('registers a timestamped, hashed user and refreshes users', () => {
@@ -173,29 +187,35 @@ describe('AuthContext', () => {
     expect(auth.isAuthenticated).toBe(false);
   });
 
-  it('enrolls and removes biometrics, persisting each update', async () => {
+  it('enrolls and removes biometrics, persisting each update and dropping the old field', async () => {
+    users.u1 = storedUser({ fidoCredential: { rawId: 'old' } } as Partial<UserProfile>);
     mount();
     act(() => { auth.loginWithPin('u1', '2468'); });
-    const credential = { rawId: 'new-credential' };
-    (WebAuthnAPI.register as jest.Mock).mockResolvedValue(credential);
-    let enrolled = false;
+    biometrics.enrollBiometrics.mockResolvedValue({ success: true, credential: { method: 'native' } });
+    let enrolled: unknown;
     await act(async () => { enrolled = await auth.enrollBiometrics(); });
-    expect(enrolled).toBe(true);
-    expect(WebAuthnAPI.register).toHaveBeenCalledWith('u1', 'Ada');
-    expect(auth.currentUser?.fidoCredential).toBe(credential);
-    expect(db.saveUser).toHaveBeenLastCalledWith(expect.objectContaining({ fidoCredential: credential }));
+    expect(enrolled).toEqual({ success: true });
+    expect(biometrics.enrollBiometrics).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1', name: 'Ada' }));
+    expect(auth.currentUser?.biometricCredential).toEqual({ method: 'native' });
+    expect(auth.currentUser).not.toHaveProperty('fidoCredential');
+    expect(db.saveUser).toHaveBeenLastCalledWith(expect.objectContaining({ biometricCredential: { method: 'native' } }));
+
     act(() => auth.removeBiometrics());
-    expect(auth.currentUser?.fidoCredential).toBeNull();
-    expect(db.saveUser).toHaveBeenLastCalledWith(expect.objectContaining({ fidoCredential: null }));
+    expect(auth.currentUser?.biometricCredential).toBeNull();
+    expect(db.saveUser).toHaveBeenLastCalledWith(expect.objectContaining({ biometricCredential: null }));
   });
 
-  it('returns false when enrollment fails or no user is logged in', async () => {
+  it('reports why enrollment failed and needs a signed-in user', async () => {
     mount();
     act(() => { auth.loginWithPin('u1', '2468'); });
-    (WebAuthnAPI.register as jest.Mock).mockRejectedValue(new Error('denied'));
-    await expect(auth.enrollBiometrics()).resolves.toBe(false);
+    const failure = { success: false, message: 'No fingerprint is set up on this device.' };
+    biometrics.enrollBiometrics.mockResolvedValue(failure);
+    const saves = (db.saveUser as jest.Mock).mock.calls.length;
+    await expect(auth.enrollBiometrics()).resolves.toEqual(failure);
+    expect(db.saveUser).toHaveBeenCalledTimes(saves);
+
     act(() => auth.logout());
-    await expect(auth.enrollBiometrics()).resolves.toBe(false);
+    await expect(auth.enrollBiometrics()).resolves.toEqual({ success: false, message: 'Sign in first to set up biometrics.' });
     act(() => auth.removeBiometrics());
     expect(auth.currentUser).toBeNull();
   });

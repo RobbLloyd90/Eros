@@ -7,6 +7,7 @@ import { Fingerprint, LogOut, Trash2, ShieldCheck, ShieldAlert, EyeOff, Download
 import { useAuth } from '../context/AuthContext';
 import { useAppState } from '../context/AppStateContext';
 import { useSpreadsheetImport } from '../hooks/useSpreadsheetImport';
+import { getBiometricCredential } from '../utils/biometricCredential';
 import type { ThemeType, PrivacyMode } from '../types';
 import { getLabelFontFamily, getContrastTextColor } from '../utils/themeUtils';
 
@@ -22,7 +23,9 @@ const AVAILABLE_THEMES: { id: ThemeType; label: string }[] = [
 export const SettingsView: React.FC = () => {
   const { theme, tStyle, isLight, handleThemeChange: onThemeSelect, privacySettings: privacy, setPrivacySettings: setPrivacy, importEntries } = useAppState();
   const { currentUser, logout, deleteAccount, enrollBiometrics, removeBiometrics, exportUserData, importUserData } = useAuth();
-  const [fidoStatus, setFidoStatus] = useState<string>('');
+  const [biometricStatus, setBiometricStatus] = useState<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null);
+  const [isEnrolling, setIsEnrolling] = useState(false);
+  const hasBiometrics = !!getBiometricCredential(currentUser);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [backupStatus, setBackupStatus] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -95,10 +98,18 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleEnroll = async () => {
-    setFidoStatus('Awaiting biometrics...');
-    const success = await enrollBiometrics();
-    setFidoStatus(success ? 'Biometrics registered successfully.' : 'Biometric enrollment failed.');
-    setTimeout(() => setFidoStatus(''), 3000);
+    setIsEnrolling(true);
+    setBiometricStatus({ tone: 'info', message: 'Follow the prompt on your device...' });
+    const result = await enrollBiometrics();
+    setIsEnrolling(false);
+    setBiometricStatus(result.success
+      ? { tone: 'success', message: 'Biometrics is on. You can now sign in with your fingerprint.' }
+      : { tone: 'error', message: result.message });
+  };
+
+  const handleRemoveBiometrics = () => {
+    removeBiometrics();
+    setBiometricStatus({ tone: 'info', message: 'Biometrics turned off. Sign in with your PIN.' });
   };
 
   const boxStyle = {
@@ -311,39 +322,39 @@ Export a full backup of this profile (ledger, food, savings, debt, goals, theme)
         </div>
       </div>
 
-      {/* SECURE BIOMETRICS LINK */}
+      {/* BIOMETRICS */}
       <div style={{ fontSize: '11px', color: tStyle.colors.secondary, letterSpacing: '2px', fontWeight: 'bold', marginTop: '16px', borderBottom: isLight ? '1px solid rgba(0,0,0,0.1)' : '1px solid rgba(255,255,255,0.1)', paddingBottom: '6px', fontFamily: getLabelFontFamily(theme) }}>
-        SIGN-IN OPTIONS (FIDO2)
+        SIGN-IN OPTIONS
       </div>
       <div style={boxStyle}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '4px' }}>
-          {currentUser.fidoCredential ? (
+          {hasBiometrics ? (
             <ShieldCheck size={24} color={tStyle.colors.pos} />
           ) : (
             <ShieldAlert size={24} color={tStyle.colors.secondary} />
           )}
           <div>
             <div style={{ fontSize: '14px', fontWeight: 'bold', color: tStyle.colors.primary, fontFamily: getLabelFontFamily(theme) }}>
-              BIOMETRIC AUTHENTICATION
+              BIOMETRICS
             </div>
             <div style={{ fontSize: '10px', color: tStyle.colors.secondary, fontFamily: getLabelFontFamily(theme) }}>
-              {currentUser.fidoCredential ? 'ACTIVE AND SECURED' : 'NOT CONFIGURED'}
+              {hasBiometrics ? 'ON: SIGN IN WITH YOUR FINGERPRINT' : 'OFF: SIGN IN WITH YOUR PIN'}
             </div>
           </div>
         </div>
 
-        {currentUser.fidoCredential ? (
-          <button onClick={removeBiometrics} style={{ ...buttonStyle, backgroundColor: 'transparent', border: `1px dashed ${tStyle.colors.neg}`, color: tStyle.colors.neg }}>
+        {hasBiometrics ? (
+          <button onClick={handleRemoveBiometrics} style={{ ...buttonStyle, backgroundColor: 'transparent', border: `1px dashed ${tStyle.colors.neg}`, color: tStyle.colors.neg }}>
             REMOVE BIOMETRICS
           </button>
         ) : (
-          <button onClick={handleEnroll} style={buttonStyle}>
-            <Fingerprint size={16} /> REGISTER DEVICE BIOMETRICS
+          <button onClick={handleEnroll} disabled={isEnrolling} style={{ ...buttonStyle, opacity: isEnrolling ? 0.6 : 1 }}>
+            <Fingerprint size={16} /> {isEnrolling ? 'WAITING FOR FINGERPRINT...' : 'SET UP BIOMETRICS'}
           </button>
         )}
-        {fidoStatus && (
-          <div style={{ fontSize: '10px', color: tStyle.colors.pos, textAlign: 'center', marginTop: '4px', fontFamily: getLabelFontFamily(theme) }}>
-            {fidoStatus}
+        {biometricStatus && (
+          <div role="status" style={{ fontSize: '10px', color: biometricStatus.tone === 'error' ? tStyle.colors.neg : biometricStatus.tone === 'success' ? tStyle.colors.pos : tStyle.colors.secondary, textAlign: 'center', marginTop: '4px', fontFamily: getLabelFontFamily(theme) }}>
+            {biometricStatus.message}
           </div>
         )}
       </div>

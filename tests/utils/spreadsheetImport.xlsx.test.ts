@@ -21,8 +21,8 @@ describe('spreadsheet import with a real .xlsx file', () => {
       {
         sheet: 'Food Budget',
         data: [
-          ['Store Name', 'Item Description', 'Payment Method', 'Price', 'Month'].map((value) => ({ value })),
-          [{ value: 'Cafe' }, { value: 'Latte' }, { value: 'Cash' }, { value: 3.4 }, { value: '2026-06' }]
+          ['Store Name', 'Item Description', 'Category', 'Payment Method', 'Price', 'Month'].map((value) => ({ value })),
+          [{ value: 'Cafe' }, { value: 'Latte' }, { value: 'Coffee' }, { value: 'Cash' }, { value: 3.4 }, { value: '2026-06' }]
         ]
       },
       { sheet: 'Notes', data: [[{ value: 'ignore me' }]] }
@@ -36,7 +36,7 @@ describe('spreadsheet import with a real .xlsx file', () => {
       { id: '', name: 'Salary', category: 'Salary', expected: 2000, actual: 1999.99 }
     ]);
     expect(parsed.months['2026-06'].food).toEqual([
-      { id: '', category: 'General', store: 'Cafe', item: 'Latte', method: 'Debit/Cash', price: 3.4, date: '2026-06-01' }
+      { id: '', category: 'Coffee', store: 'Cafe', item: 'Latte', method: 'Debit/Cash', price: 3.4, date: '2026-06-01' }
     ]);
   });
 });
