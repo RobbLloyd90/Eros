@@ -117,8 +117,8 @@ const ledgerState = {
     savings: [{ id: 'saving', name: 'Saving', contribution: 400 }],
     debt: [{ id: 'debt', name: 'Debt', actualPayment: 100 }]
   },
-  handleModalSave: jest.fn(),
-  handleFoodSave: jest.fn(),
+  handleModalSave: jest.fn(() => true),
+  handleFoodSave: jest.fn(() => true),
   handleRemoveEntry: jest.fn(),
   handleRemoveFood: jest.fn(),
   handleRemoveGoal: jest.fn(),
@@ -260,20 +260,38 @@ describe('App', () => {
     }));
   });
 
-  it('clears add forms after save while leaving them open for rapid entry', () => {
+  it('closes the entry and food popups after a new entry is saved', () => {
     const rendered = renderApp();
     root = rendered.root;
 
     clickByText(rendered.container, 'add');
+    expect(rendered.container.querySelector('[data-testid="entry-open"]')?.textContent).toBe('true');
     clickByText(rendered.container, 'save entry');
-    expect(rendered.container.querySelector('[data-testid="entry-state"]')?.textContent).toContain('"isOpen":true');
-    expect(rendered.container.querySelector('[data-testid="entry-state"]')?.textContent).toContain('"name":""');
+    expect(ledgerState.handleModalSave).toHaveBeenCalledWith(expect.objectContaining({ mode: 'add' }));
+    expect(rendered.container.querySelector('[data-testid="entry-open"]')?.textContent).toBe('false');
 
     clickByText(rendered.container, 'food view');
     clickByText(rendered.container, 'add');
+    expect(rendered.container.querySelector('[data-testid="food-open"]')?.textContent).toBe('true');
     clickByText(rendered.container, 'save food');
-    expect(rendered.container.querySelector('[data-testid="food-state"]')?.textContent).toContain('"isOpen":true');
-    expect(rendered.container.querySelector('[data-testid="food-state"]')?.textContent).toContain('"date":"2026-05-15"');
+    expect(rendered.container.querySelector('[data-testid="food-open"]')?.textContent).toBe('false');
+  });
+
+  it('keeps the popups open with the typed input when a save is rejected', () => {
+    ledgerState.handleModalSave.mockReturnValueOnce(false);
+    ledgerState.handleFoodSave.mockReturnValueOnce(false);
+    const rendered = renderApp();
+    root = rendered.root;
+
+    clickByText(rendered.container, 'edit entry');
+    clickByText(rendered.container, 'save entry');
+    expect(rendered.container.querySelector('[data-testid="entry-open"]')?.textContent).toBe('true');
+    expect(rendered.container.querySelector('[data-testid="entry-state"]')?.textContent).toContain('"name":"Loan"');
+
+    clickByText(rendered.container, 'edit food');
+    clickByText(rendered.container, 'save food');
+    expect(rendered.container.querySelector('[data-testid="food-open"]')?.textContent).toBe('true');
+    expect(rendered.container.querySelector('[data-testid="food-state"]')?.textContent).toContain('"item":"Latte"');
   });
 
   it('routes both goal deletion scopes using the selected goal id', () => {

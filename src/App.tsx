@@ -15,7 +15,7 @@ import { LockScreen } from './components/LockScreen';
 
 const MainApp = () => {
   const { currentUser, updateTheme, updateCharts } = useAuth();
-  const { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, goToCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere } = useLedgerData(currentUser);
+  const { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, goToCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere, importEntries } = useLedgerData(currentUser);
 
   const [theme, setTheme] = useState<ThemeType>(currentUser?.theme || 'aero_g3');
   const [view, setView] = useState<AppView>('dashboard');
@@ -134,39 +134,10 @@ const MainApp = () => {
   const handleRemoveGoalFromHere = () => handleRemoveGoal(deleteGoalModal.goalId);
   const handleRemoveGoalEverywhereConfirm = () => handleRemoveGoalEverywhere(deleteGoalModal.goalId);
 
-  // Editing an existing entry closes the modal after saving; adding one clears the fields so
-  // the user can keep logging more entries without reopening the modal each time.
+  // Close only once the entry was actually saved, so a rejected save (e.g. missing name) keeps the user's input.
+  // Opening the add modal again starts from a cleared form (see handleOpenAddModal).
   const handleEntryModalSave = () => {
-    handleModalSave(modal);
-    if (modal.mode === 'edit') {
-      setModal(prev => ({ ...prev, isOpen: false }));
-    } else {
-      setModal(prev => ({
-        ...prev,
-        id: null,
-        name: '',
-        expected: '',
-        actual: '',
-        targetAmount: '',
-        targetDate: '',
-        linkedSavings: [],
-        interestRate: '',
-        contribution: '',
-        currentBalance: '',
-        interestEarned: '',
-        minimumPayment: '',
-        actualPayment: '',
-        interestAccrued: '',
-        category: '',
-        isRecurringContribution: false,
-        isFixedInterestRate: false,
-        paymentDate: '',
-        previousPaymentDate: '',
-        isRecurring: false,
-        recurringFreq: undefined,
-        fortnightStartWeek: undefined
-      }));
-    }
+    if (handleModalSave(modal)) setModal(prev => ({ ...prev, isOpen: false }));
   };
 
   const openEditFood = (food: FoodEntry) => setFoodModal(
@@ -182,22 +153,8 @@ const MainApp = () => {
       date: food.date
     });
 
-  // Same pattern as the entry modal: editing closes the popup, logging a new item clears the fields.
   const handleFoodModalSave = () => {
-    handleFoodSave(foodModal);
-    if (foodModal.mode === 'edit') {
-      setFoodModal(prev => ({ ...prev, isOpen: false }));
-    } else {
-      setFoodModal(prev => ({
-        ...prev,
-        id: null,
-        category: '',
-        store: '',
-        item: '',
-        price: '',
-        date: new Date().toISOString().split('T')[0]
-      }));
-    }
+    if (handleFoodSave(foodModal)) setFoodModal(prev => ({ ...prev, isOpen: false }));
   };
 
   const handleChartSave = () => {
@@ -293,7 +250,8 @@ const MainApp = () => {
             openEditGoal,
             openDeleteGoal,
             privacySettings,
-            setPrivacySettings
+            setPrivacySettings,
+            importEntries
           }}>
             <ViewRouter />
           </AppStateProvider>

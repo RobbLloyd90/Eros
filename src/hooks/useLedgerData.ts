@@ -9,6 +9,7 @@ import {
   useGoalCarryoverEffect,
   useDebtCarryoverEffect
 } from '../useEffects/useLedgerDataEffects';
+import { mergeImportedMonths, type ImportedMonth, type ImportSummary } from '../utils/spreadsheetImport';
 import { useRecurringEntriesEffect } from '../useEffects/useRecurringEntriesEffect';
 
 export const useLedgerData = (currentUser: UserProfile | null) => {
@@ -58,8 +59,9 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
   }
   const activeData = { ...rawMonthData, outflows: processedOutflows };
 
-  const handleModalSave = (modal: ModalState) => {
-    if (!modal.name) return;
+  // Returns whether anything was saved, so callers can keep the form open on rejected input.
+  const handleModalSave = (modal: ModalState): boolean => {
+    if (!modal.name) return false;
     if (modal.isGoal || modal.bladeId === 'goals') {
       const goalToSave: Goal = { id: modal.mode === 'add' ? Date.now().toString() : modal.id!, name: modal.name, targetAmount: parseFloat(modal.targetAmount) || 0, targetDate: modal.targetDate || new Date().toISOString().slice(0, 7), linkedSavings: modal.linkedSavings };
       setLedger((prev) => {
@@ -117,15 +119,17 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
         return { ...prev, [activeMonthKey]: { ...monthData, data: { ...monthData.data, [bladeId]: updated } } };
       });
     }
+    return true;
   };
 
-  const handleFoodSave = (foodModal: FoodModalState) => {
-    if (!foodModal.item || !foodModal.price) return;
+  const handleFoodSave = (foodModal: FoodModalState): boolean => {
+    if (!foodModal.item || !foodModal.price) return false;
     const entryToSave: FoodEntry = { id: foodModal.mode === 'add' ? Date.now().toString() : foodModal.id!, category: foodModal.category || 'General', store: foodModal.store, item: foodModal.item, method: foodModal.method, price: parseFloat(foodModal.price) || 0, date: foodModal.date };
     setLedger((prev) => {
       const monthData = prev[activeMonthKey] || { data: { inflows: [], outflows: [], savings: [], debt: [] }, goals: [], food: [] };
       return { ...prev, [activeMonthKey]: { ...monthData, food: foodModal.mode === 'add' ? [...(monthData.food || []), entryToSave] : (monthData.food || []).map((f) => (f.id === foodModal.id ? entryToSave : f)) } };
     });
+    return true;
   };
 
   // Removes the entry from this month onward (month keys sort lexicographically, so string
@@ -171,6 +175,15 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     });
   };
 
+  // Merges spreadsheet rows into their months (skipping rows that already exist) and reports what changed.
+  const importEntries = (months: Record<string, ImportedMonth>): ImportSummary => {
+    const stamp = Date.now();
+    let sequence = 0;
+    const { ledger: merged, summary } = mergeImportedMonths(ledger, months, () => `imp_${stamp}_${sequence++}`);
+    setLedger(merged);
+    return summary;
+  };
+
   // Strips the goal from every month in the ledger, past and future.
   const handleRemoveGoalEverywhere = (id: string) => {
     setLedger((prev) => {
@@ -182,5 +195,5 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     });
   };
 
-  return { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, goToCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere };
+  return { ledger, currentYear, setCurrentYear, currentMonth, setCurrentMonth, goToCurrentMonth, activeMonthKey, activeGoals, activeFood, activeData, handleModalSave, handleFoodSave, handleRemoveEntry, handleRemoveFood, handleRemoveGoal, handleRemoveGoalEverywhere, importEntries };
 };

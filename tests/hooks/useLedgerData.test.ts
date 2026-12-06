@@ -146,10 +146,14 @@ describe('useLedgerData', () => {
     expect(capturedSetHomeMonth).toBe(setMonth);
   });
 
-  it('ignores modal saves with no name', () => {
+  it('ignores modal saves with no name and reports whether a save happened', () => {
     const before = result.ledger;
-    act(() => result.handleModalSave(modal({ name: '' })));
+    let saved: boolean | undefined;
+    act(() => { saved = result.handleModalSave(modal({ name: '' })); });
+    expect(saved).toBe(false);
     expect(result.ledger).toBe(before);
+    act(() => { saved = result.handleModalSave(modal({ name: 'Pay' })); });
+    expect(saved).toBe(true);
   });
 
   it('adds and edits goals, applying numeric and date defaults', () => {
@@ -265,10 +269,15 @@ describe('useLedgerData', () => {
 
   it('validates, adds, defaults, and edits food entries', () => {
     const before = result.ledger;
-    act(() => result.handleFoodSave(foodModal({ item: '' })));
-    act(() => result.handleFoodSave(foodModal({ price: '' })));
+    const results: boolean[] = [];
+    act(() => {
+      results.push(result.handleFoodSave(foodModal({ item: '' })));
+      results.push(result.handleFoodSave(foodModal({ price: '' })));
+    });
+    expect(results).toEqual([false, false]);
     expect(result.ledger).toBe(before);
-    act(() => result.handleFoodSave(foodModal()));
+    act(() => { results.push(result.handleFoodSave(foodModal())); });
+    expect(results[2]).toBe(true);
     expect(result.activeFood[0]).toEqual({
       id: '1778846400000', category: 'General', store: 'Market', item: 'Bread',
       method: 'Debit/Cash', price: 2.5, date: '2026-05-01'
@@ -307,6 +316,27 @@ describe('useLedgerData', () => {
     const before = result.ledger;
     act(() => result.handleRemoveFood('f'));
     expect(result.ledger).toBe(before);
+  });
+
+  it('imports spreadsheet months with unique ids and returns the summary', () => {
+    const may = emptyMonth();
+    may.data.outflows.push({ id: 'rent', name: 'Rent', actual: 900 });
+    seed({ '2026-05': may });
+
+    let summary: ReturnType<typeof result.importEntries> | undefined;
+    act(() => {
+      summary = result.importEntries({
+        '2026-05': {
+          inflows: [{ id: '', name: 'Salary', actual: 2000 }, { id: '', name: 'Bonus', actual: 50 }],
+          outflows: [{ id: '', name: 'rent', actual: 900 }],
+          savings: [], debt: [], food: []
+        }
+      });
+    });
+
+    expect(summary).toEqual({ added: { inflows: 2, outflows: 0, savings: 0, debt: 0, food: 0 }, duplicates: 1, months: ['2026-05'] });
+    expect(result.activeData.inflows.map((e) => e.id)).toEqual(['imp_1778846400000_0', 'imp_1778846400000_1']);
+    expect(result.activeData.outflows).toEqual([{ id: 'rent', name: 'Rent', actual: 900 }]);
   });
 
   it('removes goals forward with tombstones or everywhere without changing tombstones', () => {

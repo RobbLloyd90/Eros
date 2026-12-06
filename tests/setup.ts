@@ -1,6 +1,7 @@
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-Object.defineProperty(window, 'matchMedia', {
+// Node-environment suites (e.g. real .xlsx parsing) have no window.
+if (typeof window !== 'undefined') Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: jest.fn().mockImplementation((query: string) => ({
     matches: false,

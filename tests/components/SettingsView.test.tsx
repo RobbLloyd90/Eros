@@ -8,6 +8,8 @@ let mockNative = false;
 const mockWriteFile = jest.fn();
 const mockShare = jest.fn();
 jest.mock('../../src/context/AppStateContext', () => ({ useAppState: () => mockAppState }));
+const mockReadXlsx = jest.fn();
+jest.mock('read-excel-file/browser', () => ({ __esModule: true, default: (...args: any[]) => mockReadXlsx(...args) }));
 jest.mock('../../src/context/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => mockNative } }));
 jest.mock('@capacitor/filesystem', () => ({
@@ -40,7 +42,8 @@ describe('SettingsView', () => {
     mockNative = false;
     mockAppState = {
       theme: 'cybercore', tStyle, isLight: false, handleThemeChange: jest.fn(),
-      privacySettings: { savings: 'on', credit: 'on' }, setPrivacySettings: jest.fn()
+      privacySettings: { savings: 'on', credit: 'on' }, setPrivacySettings: jest.fn(),
+      importEntries: jest.fn(() => ({ added: { inflows: 1, outflows: 0, savings: 0, debt: 0, food: 0 }, duplicates: 0, months: ['2026-05'] }))
     };
     mockAuth = {
       currentUser: { id: 'u1', name: 'Alice Smith' }, logout: jest.fn(), deleteAccount: jest.fn(),
@@ -127,9 +130,45 @@ describe('SettingsView', () => {
     expect(host.textContent).not.toContain('Export failed');
   });
 
+  it('places Import above export and imports a chosen spreadsheet', async () => {
+    render();
+    const buttons = Array.from(host.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(buttons.indexOf('Import')).toBeGreaterThanOrEqual(0);
+    expect(buttons.indexOf('Import')).toBe(buttons.indexOf('EXPORT MY DATA') - 1);
+
+    const input = host.querySelector('input[aria-label="Import spreadsheet"]') as HTMLInputElement;
+    expect(input.accept).toContain('.xlsx');
+    const pickerClick = jest.spyOn(input, 'click').mockImplementation(() => {});
+    clickText(host, 'Import');
+    expect(pickerClick).toHaveBeenCalled();
+
+    mockReadXlsx.mockResolvedValue([{
+      sheet: 'Incoming',
+      data: [['Entry Name', 'Category', 'Expected', 'Actual', 'Month'], ['Salary', '', 2000, 2000, '2026-05'], ['', '', 1, 1, '2026-05']]
+    }]);
+    const file = new File(['x'], 'budget.xlsx');
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await Promise.resolve(); });
+
+    expect(mockReadXlsx).toHaveBeenCalledWith(file);
+    expect(mockAppState.importEntries).toHaveBeenCalledWith({ '2026-05': expect.objectContaining({ inflows: [expect.objectContaining({ name: 'Salary' })] }) });
+    const status = host.querySelector('[role="status"]')!;
+    expect(status.textContent).toContain('Imported 1 Incoming into MAY 2026.');
+    expect(status.textContent).toContain('Incoming row 3: Entry Name is required');
+  });
+
+  it('ignores a cancelled spreadsheet picker', () => {
+    render();
+    const input = host.querySelector('input[aria-label="Import spreadsheet"]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { configurable: true, value: [] });
+    act(() => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(mockReadXlsx).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('imports valid backups and reports corrupted files', async () => {
     render();
-    const input = host.querySelector('input[type="file"]') as HTMLInputElement;
+    const input = host.querySelector('input[accept*="json"]') as HTMLInputElement;
     const dispatchFile = async (file: any) => {
       Object.defineProperty(input, 'files', { configurable: true, value: [file] });
       await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await Promise.resolve(); });

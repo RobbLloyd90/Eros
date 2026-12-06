@@ -14,6 +14,7 @@ import type {
   ChartModalState,
   DeleteChartModalState
 } from '../types';
+import type { ImportedMonth, ImportSummary } from '../utils/spreadsheetImport';
 
 export type AppView = 'dashboard' | 'year' | 'month' | 'food' | 'settings';
 
@@ -44,6 +45,7 @@ export interface AppStateValue {
   openDeleteGoal: (goal: Goal) => void;
   privacySettings: PrivacySettings;
   setPrivacySettings: (p: PrivacySettings) => void;
+  importEntries: (months: Record<string, ImportedMonth>) => ImportSummary;
 }
 
 const AppStateContext = createContext<AppStateValue | null>(null);

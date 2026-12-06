@@ -3,9 +3,10 @@ import { motion } from 'framer-motion';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { Fingerprint, LogOut, Trash2, ShieldCheck, ShieldAlert, EyeOff, Download, Upload } from 'lucide-react';
+import { Fingerprint, LogOut, Trash2, ShieldCheck, ShieldAlert, EyeOff, Download, Upload, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAppState } from '../context/AppStateContext';
+import { useSpreadsheetImport } from '../hooks/useSpreadsheetImport';
 import type { ThemeType, PrivacyMode } from '../types';
 import { getLabelFontFamily, getContrastTextColor } from '../utils/themeUtils';
 
@@ -19,12 +20,20 @@ const AVAILABLE_THEMES: { id: ThemeType; label: string }[] = [
 ];
 
 export const SettingsView: React.FC = () => {
-  const { theme, tStyle, isLight, handleThemeChange: onThemeSelect, privacySettings: privacy, setPrivacySettings: setPrivacy } = useAppState();
+  const { theme, tStyle, isLight, handleThemeChange: onThemeSelect, privacySettings: privacy, setPrivacySettings: setPrivacy, importEntries } = useAppState();
   const { currentUser, logout, deleteAccount, enrollBiometrics, removeBiometrics, exportUserData, importUserData } = useAuth();
   const [fidoStatus, setFidoStatus] = useState<string>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [backupStatus, setBackupStatus] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const spreadsheetInputRef = useRef<HTMLInputElement>(null);
+  const { status: importStatus, isImporting, importFile } = useSpreadsheetImport(importEntries);
+
+  const handleSpreadsheetFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) importFile(file);
+  };
 
   if (!currentUser) return null;
 
@@ -198,8 +207,36 @@ export const SettingsView: React.FC = () => {
       </div>
       <div style={boxStyle}>
         <div style={{ fontSize: '10px', color: tStyle.colors.secondary, fontFamily: getLabelFontFamily(theme), lineHeight: 1.4 }}>
-          Export a full backup of this profile (ledger, food, savings, debt, goals, theme) as a JSON file, or restore one from a previous backup.
+          Import an Excel (.xlsx) file with Incoming, Outgoings, Savings, Credit Debt, or Food Budget sheets. Each row needs a Month column (e.g. 2026-05).
         </div>
+        <div style={{ fontSize: '10px', color: tStyle.colors.secondary, fontFamily: getLabelFontFamily(theme), lineHeight: 1.4 }}>
+Export a full backup of this profile (ledger, food, savings, debt, goals, theme) as a JSON file, or restore one from a previous backup.
+        </div>
+        <button
+          onClick={() => spreadsheetInputRef.current?.click()}
+          disabled={isImporting}
+          style={{ ...buttonStyle, opacity: isImporting ? 0.6 : 1 }}
+        >
+          <FileSpreadsheet size={14} /> {isImporting ? 'IMPORTING...' : 'Import'}
+        </button>
+        <input
+          ref={spreadsheetInputRef}
+          type="file"
+          aria-label="Import spreadsheet"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          style={{ display: 'none' }}
+          onChange={handleSpreadsheetFile}
+        />
+        {importStatus && (
+          <div role="status" style={{ fontSize: '10px', fontFamily: getLabelFontFamily(theme), lineHeight: 1.4, color: importStatus.tone === 'error' ? tStyle.colors.neg : importStatus.tone === 'warning' ? tStyle.colors.secondary : tStyle.colors.pos }}>
+            <div>{importStatus.message}</div>
+            {importStatus.details.length > 0 && (
+              <ul style={{ margin: '6px 0 0', paddingLeft: '16px', color: tStyle.colors.secondary }}>
+                {importStatus.details.map((detail) => <li key={detail}>{detail}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
         <button onClick={handleExport} style={buttonStyle}>
           <Download size={14} /> EXPORT MY DATA
         </button>
