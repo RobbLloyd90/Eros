@@ -103,6 +103,19 @@ describe('CustomCategoryPicker', () => {
     expect(props.onSelect).toHaveBeenCalledWith('Coffee');
   });
 
+  it('selects the preset when an abbreviation is typed instead of adding a duplicate', () => {
+    props = { value: '', customCategories: [], onSelect: jest.fn(), onAddCategory: jest.fn(), onRemoveCategory: jest.fn() };
+    act(() => root.render(
+      <CustomCategoryPicker id="food-category" label="CATEGORY" presets={['Lifetime ISA']} aliases={{ lisa: 'Lifetime ISA' }}
+        inputStyle={{}} labelStyle={{}} tStyle={tStyle} {...props} />
+    ));
+    startAdding();
+    act(() => setInput(newCategoryInput(), 'LISA'));
+    act(() => button('ADD').click());
+    expect(props.onAddCategory).not.toHaveBeenCalled();
+    expect(props.onSelect).toHaveBeenCalledWith('Lifetime ISA');
+  });
+
   it('ignores blank names and can be cancelled with the button or Escape', () => {
     render();
     startAdding();

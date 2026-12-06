@@ -136,6 +136,35 @@ describe('parseWorkbook', () => {
     expect(parsed.months['2026-06'].inflows).toEqual([{ id: '', name: 'Bonus', category: undefined, expected: 0, actual: 150 }]);
   });
 
+  it('reads an optional savings Category, matching presets and abbreviations and keeping custom text', () => {
+    const parsed = parseWorkbook([
+      sheet('Savings', [
+        ['Entry Name', 'Category', 'Current Balance', 'Contribution', 'Interest Earned', 'Month'],
+        ['NEST', 'pension', 5000, 100, 0, '2026-05'],
+        ['Moneybox', 'LISA', 4000, 200, 12, '2026-05'],
+        ['Kids', 'jisa', 900, 25, 1, '2026-05'],
+        ['NS&I', 'Premium Bonds', 1000, 0, 4, '2026-05'],
+        ['Rainy day', '', 300, 0, 0, '2026-05']
+      ])
+    ]);
+    expect(parsed.skippedSheets).toEqual([]);
+    expect(parsed.months['2026-05'].savings.map((s) => [s.name, s.category])).toEqual([
+      ['NEST', 'Pension'],
+      ['Moneybox', 'Lifetime ISA'],
+      ['Kids', 'Junior ISA'],
+      ['NS&I', 'Premium Bonds'],
+      ['Rainy day', undefined]
+    ]);
+    expect(parsed.months['2026-05'].savings[4]).not.toHaveProperty('category');
+  });
+
+  it('still requires every mandatory column when an optional column is present', () => {
+    const parsed = parseWorkbook([
+      sheet('Savings', [['Entry Name', 'Category', 'Current Balance', 'Month'], ['ISA', 'Cash ISA', 10, '2026-05']])
+    ]);
+    expect(parsed.skippedSheets).toEqual([{ sheet: 'Savings', reason: 'Missing columns: Contribution, Interest Earned' }]);
+  });
+
   it('matches sheet names and headers regardless of case, spacing, and column order', () => {
     const parsed = parseWorkbook([
       sheet('  credit / debt ', [

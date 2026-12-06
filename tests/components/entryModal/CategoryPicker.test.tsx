@@ -25,8 +25,8 @@ const options = (container: HTMLElement) => Array.from(container.querySelectorAl
 describe('CategoryPicker', () => {
   beforeEach(() => {
     mockUseCustomCategories.mockImplementation((scope: string) => ({
-      presets: scope === 'inflows' ? ['Salary'] : ['Housing'],
-      categories: scope === 'inflows' ? ['Rental'] : ['Vet'],
+      presets: { inflows: ['Salary'], outflows: ['Housing'], savings: ['Pension'] }[scope],
+      categories: { inflows: ['Rental'], outflows: ['Vet'], savings: ['Crypto'] }[scope],
       addCategory,
       removeCategory
     }));
@@ -34,7 +34,8 @@ describe('CategoryPicker', () => {
 
   it.each([
     ['inflows', ['Salary', 'Rental']],
-    ['outflows', ['Housing', 'Vet']]
+    ['outflows', ['Housing', 'Vet']],
+    ['savings', ['Pension', 'Crypto']]
   ] as const)('loads the %s presets and saved categories', (bladeId, expected) => {
     const { container } = renderPicker({ bladeId });
     expect(mockUseCustomCategories).toHaveBeenLastCalledWith(bladeId);

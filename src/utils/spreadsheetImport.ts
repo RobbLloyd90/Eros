@@ -1,5 +1,7 @@
 import type { DebtEntry, Entry, FoodEntry, GlobalLedger, MonthlyLedger, PaymentMethod, SavingsEntry } from '../types';
 import { MONTH_NAMES } from '../config';
+import { findCategory } from './categories';
+import { SAVINGS_CATEGORIES, SAVINGS_CATEGORY_ALIASES } from '../components/entryModal/constants';
 
 export type ImportSection = 'inflows' | 'outflows' | 'savings' | 'debt' | 'food';
 export type ImportCell = string | number | boolean | Date | null | undefined;
@@ -28,7 +30,8 @@ export type ImportSummary = {
   months: string[];
 };
 
-type ColumnSpec = { key: string; title: string; aliases: string[] };
+// Optional columns are read when present; a sheet is only skipped for missing required ones.
+type ColumnSpec = { key: string; title: string; aliases: string[]; optional?: boolean };
 type SectionSpec = { title: string; sheetNames: string[]; columns: ColumnSpec[] };
 
 const MONTH_COLUMN: ColumnSpec = { key: 'month', title: 'Month', aliases: ['month'] };
@@ -50,7 +53,8 @@ export const IMPORT_SECTIONS: Record<ImportSection, SectionSpec> = {
       NAME_COLUMN,
       { key: 'currentBalance', title: 'Current Balance', aliases: ['currentbalance'] },
       { key: 'contribution', title: 'Contribution', aliases: ['contribution'] },
-      { key: 'interestEarned', title: 'Interest Earned', aliases: ['interestearned'] }
+      { key: 'interestEarned', title: 'Interest Earned', aliases: ['interestearned'] },
+      { key: 'category', title: 'Category', aliases: ['category', 'gategory'], optional: true }
     ]
   },
   debt: {
@@ -173,8 +177,10 @@ const buildEntry = (section: ImportSection, row: RowValues, monthKey: string): E
   const amount = (key: string) => amounts[key] ?? 0;
 
   if (section === 'savings') {
+    const category = text('category') ? (findCategory(text('category'), SAVINGS_CATEGORIES, SAVINGS_CATEGORY_ALIASES) ?? text('category')) : undefined;
     return {
-      id: '', name: text('name'), currentBalance: amount('currentBalance'), contribution: amount('contribution'),
+      id: '', name: text('name'), ...(category && { category }),
+      currentBalance: amount('currentBalance'), contribution: amount('contribution'),
       interestEarned: amount('interestEarned'), isRecurringContribution: false, isFixedInterestRate: false
     };
   }
@@ -215,7 +221,9 @@ export const parseWorkbook = (sheets: WorkbookSheet[]): ParsedWorkbook => {
     const missing: string[] = [];
     for (const column of required) {
       const index = headers.findIndex((header) => column.aliases.includes(header));
-      if (index < 0) missing.push(column.title);
+      if (index < 0) {
+        if (!column.optional) missing.push(column.title);
+      }
       else columnIndex[column.key] = index;
     }
     if (missing.length > 0) {

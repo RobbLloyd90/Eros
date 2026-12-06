@@ -104,7 +104,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         />
 
         {/* DYNAMIC CATEGORY PICKER (Only showing for flow engines) */}
-        {(modal.bladeId === 'inflows' || modal.bladeId === 'outflows') && !modal.isGoal && (
+        {(modal.bladeId === 'inflows' || modal.bladeId === 'outflows' || modal.bladeId === 'savings') && !modal.isGoal && (
           <CategoryPicker key={modal.bladeId} modal={modal} setModal={setModal} inputStyle={inputStyle} labelStyle={labelStyle as React.CSSProperties} tStyle={tStyle} />
         )}
 

@@ -43,6 +43,12 @@ describe('EntryRow', () => {
     expect(host.textContent).toContain('RATE: 4%');
   });
 
+  it('shows a savings category in the positive colour', () => {
+    render('savings', { id: 'nest', name: 'NEST', category: 'Pension', currentBalance: 100 });
+    const badge = Array.from(host.querySelectorAll('div')).find((n) => n.textContent === 'PENSION') as HTMLElement;
+    expect(badge.style.color).toBe('green');
+  });
+
   it('renders debt payment metrics and resulting balance', () => {
     render('debt', { id: 'card', name: 'Card', currentBalance: 1000, minimumPayment: 40, actualPayment: 100, interestAccrued: 10 });
     expect(host.textContent).toContain('MIN: £40.00');

@@ -86,11 +86,11 @@ export const EntryRow: React.FC<EntryRowProps> = ({ bladeId, entry, theme, tStyl
         </div>
 
         {/* NEW: DYNAMIC CATEGORY BADGE INVERSION SUB-ROW */}
-        {(entry as Entry).category && (bladeId === 'inflows' || bladeId === 'outflows') && (
+        {(entry as Entry).category && (bladeId === 'inflows' || bladeId === 'outflows' || bladeId === 'savings') && (
           <div
             style={{
               fontSize: '10px',
-              color: bladeId === 'inflows' ? tStyle.colors.pos : tStyle.colors.neg,
+              color: bladeId === 'outflows' ? tStyle.colors.neg : tStyle.colors.pos,
               letterSpacing: '1px',
               marginBottom: '6px',
               fontWeight: 'bold',

@@ -74,6 +74,7 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
       const interestRate = parseFloat(modal.interestRate) || 0;
       const entryToSave: SavingsEntry = {
         id: modal.mode === 'add' ? Date.now().toString() : modal.id!, name: modal.name,
+        category: modal.category || undefined,
         currentBalance, contribution: parseFloat(modal.contribution) || 0,
         interestRate, interestEarned: isFixedInterestRate ? calculateMonthlySavingsInterest(currentBalance, interestRate) : (parseFloat(modal.interestEarned) || 0),
         isRecurringContribution: !!modal.isRecurringContribution,

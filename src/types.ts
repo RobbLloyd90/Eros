@@ -8,7 +8,11 @@ export type RecurringProfile = {
 export type ExpenseTag = 'fixed' | 'fluid';
 export type PaymentMethod = 'Debit/Cash' | 'Credit';
 // Presets shown in the food-category picker; the UI also allows a free-typed custom category.
-export type SavingsCategory = 'Stocks/Shares' | 'Lifetime ISA' | 'Digital Regular Saver' | 'Savings Account' | 'Pension';
+// Preset savings categories; users can also add their own, so SavingsEntry.category is a plain string.
+export type SavingsCategory =
+  | 'Pension' | 'Stocks & Shares' | 'Regular Savings' | 'Fixed-Rate Savings' | 'Cash Savings'
+  | 'Lifetime ISA' | 'Cash ISA' | 'Stocks & Shares ISA' | 'Junior ISA' | 'SIPP' | 'Junior SIPP'
+  | 'Bonds' | 'Crypto';
 
 // Inflow/outflow entries only. Savings and debt have their own dedicated shapes below.
 export type Entry = {
@@ -28,7 +32,7 @@ export type Entry = {
 export type SavingsEntry = {
   id: string;
   name: string;
-  category?: SavingsCategory;
+  category?: string;
   currentBalance?: number;
   contribution?: number;
   interestRate?: number;
@@ -80,7 +84,7 @@ export type GlobalLedger = Record<string, MonthlyLedger>;
 // 'native' = the Android app's fingerprint prompt; 'webauthn' = a browser passkey tied to this device.
 export type BiometricCredential = { method: 'native' } | { method: 'webauthn'; rawId: string };
 
-export type CategoryScope = 'food' | 'inflows' | 'outflows';
+export type CategoryScope = 'food' | 'inflows' | 'outflows' | 'savings';
 
 export type ThemeType = 'bondi' | 'cybercore' | 'softtech' | 'aero_g3' | 'nothing_os' | 'nothing_glow';
 

@@ -60,6 +60,11 @@ describe('EntryModal', () => {
     expect(labels(container)).not.toContain('REPEAT EVERY MONTH');
   });
 
+  it('shows the category picker for savings but not debt or goals', () => {
+    expect(labels(renderModal({ bladeId: 'savings' }).container)).toContain('CATEGORY');
+    expect(labels(renderModal({ bladeId: 'debt' }).container)).not.toContain('CATEGORY');
+  });
+
   it('offers repeat-monthly only for outgoings', () => {
     expect(labels(renderModal({ bladeId: 'outflows' }).container)).toContain('REPEAT EVERY MONTH');
     expect(labels(renderModal({ bladeId: 'inflows' }).container)).not.toContain('REPEAT EVERY MONTH');

@@ -125,7 +125,7 @@ whole sheet is skipped and the summary lists the missing columns.
 | --- | --- | --- |
 | `Incoming` | `Income`, `Inflows` | Entry Name, Category, Expected, Actual, Month |
 | `Outgoings` | `Outgoing`, `Outflows` | Entry Name, Category, Expected, Actual, Month |
-| `Savings` | | Entry Name, Current Balance, Contribution, Interest Earned, Month |
+| `Savings` | | Entry Name, Current Balance, Contribution, Interest Earned, Month (Category is optional) |
 | `Credit Debt` | `Credit`, `Debt` | Entry Name, Remaining Loan Value, Min Payment, Interest Accrued, Actual Payment, Month |
 | `Food Budget` | `Food` | Store Name, Item Description, Category, Payment Method, Price, Month |
 
@@ -150,9 +150,10 @@ Alternative header spellings that are also recognised: `Name` (for Entry Name), 
 
 **Savings**
 
-| Entry Name | Current Balance | Contribution | Interest Earned | Month |
-| --- | --- | --- | --- | --- |
-| Lifetime ISA | 4000 | 200 | 12.50 | 2026-05 |
+| Entry Name | Category | Current Balance | Contribution | Interest Earned | Month |
+| --- | --- | --- | --- | --- | --- |
+| Moneybox | Lifetime ISA | 4000 | 200 | 12.50 | 2026-05 |
+| NEST | Pension | 12000 | 150 | 0 | 2026-05 |
 
 **Credit Debt**
 
@@ -175,7 +176,7 @@ Alternative header spellings that are also recognised: `Name` (for Entry Name), 
 | **Amounts** | Plain numbers or text such as `£1,200.50`. Brackets mean negative: `(12.50)` → -12.50. Values are rounded to the nearest penny. A blank amount is treated as 0, except **Price**, which is required. |
 | **Payment Method** | Anything containing `cash` or `debit` becomes **Debit / Cash**; anything containing `credit` becomes **Credit**. Other values are rejected. |
 | **Entry Name / Item Description** | Required. Rows without them are reported and skipped. |
-| **Category** | Optional for Incoming and Outgoings. **Required for Food Budget**: a food row with a blank category is reported and skipped. Any text is accepted, such as `Coffee` or a custom category like `Takeaway`. |
+| **Category** | Optional for Incoming, Outgoings, and Savings. On Savings the column itself can be left out, and values are matched to the app's savings categories regardless of capitalisation, including abbreviations such as `LISA`, `JISA`, `S&S`, and `S&S ISA`. **Required for Food Budget**: a food row with a blank category is reported and skipped. Any text is accepted, such as `Coffee` or a custom category like `Takeaway`. |
 | **Store Name** | Optional; may be left blank. |
 
 ### What happens on import

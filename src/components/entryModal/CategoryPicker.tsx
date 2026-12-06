@@ -11,9 +11,10 @@ interface CategoryPickerProps {
   tStyle: React.ComponentProps<typeof CustomCategoryPicker>['tStyle'];
 }
 
-/** Category picker for incoming/outgoing entries, with saved custom categories per blade. */
+/** Category picker for incoming, outgoing, and savings entries, with saved custom categories per blade. */
 export const CategoryPicker: React.FC<CategoryPickerProps> = ({ modal, setModal, inputStyle, labelStyle, tStyle }) => {
-  const { presets, categories, addCategory, removeCategory } = useCustomCategories(modal.bladeId === 'inflows' ? 'inflows' : 'outflows');
+  const scope = modal.bladeId === 'inflows' || modal.bladeId === 'savings' ? modal.bladeId : 'outflows';
+  const { presets, categories, aliases, addCategory, removeCategory } = useCustomCategories(scope);
 
   return (
     <CustomCategoryPicker
@@ -22,6 +23,7 @@ export const CategoryPicker: React.FC<CategoryPickerProps> = ({ modal, setModal,
       value={modal.category}
       presets={presets}
       customCategories={categories}
+      aliases={aliases}
       onSelect={(category) => setModal((prev) => ({ ...prev, category }))}
       onAddCategory={addCategory}
       onRemoveCategory={removeCategory}

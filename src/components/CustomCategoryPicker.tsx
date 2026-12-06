@@ -8,6 +8,8 @@ interface CustomCategoryPickerProps {
   value: string;
   presets: string[];
   customCategories: string[];
+  /** Lowercase abbreviation -> preset, e.g. 'lisa' -> 'Lifetime ISA'. */
+  aliases?: Record<string, string>;
   onSelect: (category: string) => void;
   onAddCategory: (category: string) => void;
   onRemoveCategory: (category: string) => void;
@@ -30,6 +32,7 @@ export const CustomCategoryPicker: React.FC<CustomCategoryPickerProps> = ({
   value,
   presets,
   customCategories,
+  aliases,
   onSelect,
   onAddCategory,
   onRemoveCategory,
@@ -61,7 +64,7 @@ export const CustomCategoryPicker: React.FC<CustomCategoryPickerProps> = ({
   const confirmAdd = () => {
     const name = draft.trim();
     if (!name) return;
-    const existing = findCategory(name, [...presets, ...customCategories]);
+    const existing = findCategory(name, [...presets, ...customCategories], aliases);
     if (!existing) onAddCategory(name);
     onSelect(existing ?? name);
     cancelAdding();

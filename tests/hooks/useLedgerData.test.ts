@@ -189,6 +189,15 @@ describe('useLedgerData', () => {
     })]);
   });
 
+  it('saves and edits a savings category, leaving it out when blank', () => {
+    act(() => result.handleModalSave(modal({ bladeId: 'savings', name: 'NEST', category: 'Pension', currentBalance: '5000' })));
+    expect(result.activeData.savings[0]).toEqual(expect.objectContaining({ name: 'NEST', category: 'Pension' }));
+    act(() => result.handleModalSave(modal({ mode: 'edit', id: '1778846400000', bladeId: 'savings', name: 'NEST', category: 'Workplace Pension' })));
+    expect(result.activeData.savings[0].category).toBe('Workplace Pension');
+    act(() => result.handleModalSave(modal({ mode: 'edit', id: '1778846400000', bladeId: 'savings', name: 'NEST', category: '' })));
+    expect(result.activeData.savings[0]).not.toHaveProperty('category', expect.anything());
+  });
+
   it('calculates debt interest from elapsed or fallback days', () => {
     act(() => result.handleModalSave(modal({
       bladeId: 'debt', name: 'Loan', currentBalance: '1000', interestRate: '36.5',
