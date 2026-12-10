@@ -28,3 +28,9 @@ export const formatMoneyTick = (value: number): string => {
   if (abs >= 1000) return `${sign}£${Number((abs / 1000).toFixed(1))}k`;
   return `${sign}£${Number(abs.toFixed(2))}`;
 };
+
+/** Full-precision amount for tooltips: £1,234.56, -£40.00. */
+export const formatMoneyValue = (value: number): string => {
+  const sign = value < 0 ? '-' : '';
+  return `${sign}£${Math.abs(value).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
