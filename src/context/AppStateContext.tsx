@@ -16,7 +16,7 @@ import type {
 } from '../types';
 import type { ImportedMonth, ImportSummary } from '../utils/spreadsheetImport';
 
-export type AppView = 'dashboard' | 'year' | 'month' | 'food' | 'settings';
+export type AppView = 'dashboard' | 'years' | 'year' | 'month' | 'food' | 'settings';
 
 export interface AppStateValue {
   view: AppView;

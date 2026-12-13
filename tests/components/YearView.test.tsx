@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { YearView } from '../../src/components/YearView';
 import { MONTH_NAMES } from '../../src/config';
 import { useAppState } from '../../src/context/AppStateContext';
+import { getYearAfterSwipe } from '../../src/utils/yearNavigation';
 
 jest.mock('../../src/context/AppStateContext', () => ({
   useAppState: jest.fn()
@@ -20,6 +21,7 @@ const buildState = (overrides = {}) => ({
     colors: { pos: '#10b981', primary: '#ffffff' }
   },
   setCurrentMonth: jest.fn(),
+  setCurrentYear: jest.fn(),
   setView: jest.fn(),
   ...overrides
 });
@@ -100,5 +102,14 @@ describe('YearView', () => {
 
     expect(state.setCurrentMonth).toHaveBeenCalledWith(3);
     expect(state.setView).toHaveBeenCalledWith('month');
+  });
+
+  it.each([
+    [80, 2025],
+    [-80, 2027],
+    [49, 2026],
+    [-49, 2026]
+  ])('maps a horizontal swipe of %ipx to year %i', (offsetX, expectedYear) => {
+    expect(getYearAfterSwipe(2026, offsetX)).toBe(expectedYear);
   });
 });

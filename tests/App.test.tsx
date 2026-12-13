@@ -204,7 +204,6 @@ describe('App', () => {
     expect(rendered.container.querySelector('[data-testid="view"]')?.textContent).toBe('year');
     clickByText(rendered.container, 'dashboard');
     expect(rendered.container.querySelector('[data-testid="view"]')?.textContent).toBe('dashboard');
-    expect(ledgerState.goToCurrentMonth).toHaveBeenCalledTimes(1);
     clickByText(rendered.container, 'add');
     expect(rendered.container.querySelector('[data-testid="entry-open"]')?.textContent).toBe('true');
   });

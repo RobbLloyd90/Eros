@@ -214,11 +214,12 @@ const MainApp = () => {
           theme={theme}
           isLight={isLight}
           tStyle={tStyle}
-          currentView={view as any}
+          currentView={view}
           currentYear={currentYear}
           currentMonth={currentMonth}
-          onBackToDashboard={() => { goToCurrentMonth(); setView('dashboard'); }}
+          onBackToDashboard={() => {setView('dashboard'); }}
           onBackToYear={() => setView('year')}
+          onViewActiveYears={() => setView('years')}
           onNavigateToSettings={() => setView('settings')}
           openAddModal={handleOpenAddModal}
           currentMargin={currentMargin} />

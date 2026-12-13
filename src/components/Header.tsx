@@ -8,11 +8,12 @@ interface HeaderProps {
   theme: ThemeType;
   isLight: boolean;
   tStyle: any;
-  currentView: 'dashboard' | 'year' | 'month' | 'food' | 'settings';
+  currentView: 'dashboard' | 'years' | 'year' | 'month' | 'food' | 'settings';
   currentYear: number;
   currentMonth: number;
   onBackToDashboard: () => void;
   onBackToYear: () => void;
+  onViewActiveYears: () => void;
   onNavigateToSettings: () => void;
   openAddModal: () => void;
   currentMargin?: number;
@@ -23,9 +24,11 @@ export const Header: React.FC<HeaderProps> = ({
   isLight,
   tStyle,
   currentView,
+  currentYear,
   currentMonth,
   onBackToDashboard,
   onBackToYear,
+  onViewActiveYears,
   onNavigateToSettings,
   openAddModal,
   currentMargin
@@ -37,7 +40,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   let displayTitle = 'Dashboard';
 
-  if (currentView === 'year') displayTitle = `CALENDAR YEAR`;
+  if (currentView === 'years') displayTitle = 'ACTIVE YEARS';
+  if (currentView === 'year') displayTitle = `CALENDAR YEAR [${currentYear}]`;
   if (currentView === 'month') displayTitle = `MONTH`;
   if (currentView === 'food') displayTitle = `FOOD BUDGET`;
   if (currentView === 'settings') displayTitle = 'SYSTEM SETTINGS';
@@ -48,16 +52,30 @@ export const Header: React.FC<HeaderProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           {currentView !== 'dashboard' && (
             <button
+              type="button"
+              aria-label="Return to dashboard"
               onClick={onBackToDashboard}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', padding: 0 }}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', padding: 0, width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center' }}
             >
               <Home size={36} color={tStyle.colors.primary} />
             </button>
           )}
           {currentView === 'month' && (
             <button
+              type="button"
+              aria-label="View all months"
               onClick={onBackToYear}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', padding: 0 }}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', padding: 0, width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <LucideChevronUpCircle size={36} color={tStyle.colors.primary} />
+            </button>
+          )}
+          {currentView === 'year' && (
+            <button
+              type="button"
+              aria-label="View active years"
+              onClick={onViewActiveYears}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', padding: 0, width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center' }}
             >
               <LucideChevronUpCircle size={36} color={tStyle.colors.primary} />
             </button>

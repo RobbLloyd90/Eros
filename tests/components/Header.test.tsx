@@ -17,6 +17,7 @@ const buildProps = (overrides: Record<string, unknown> = {}) => ({
   currentMonth: 5,
   onBackToDashboard: jest.fn(),
   onBackToYear: jest.fn(),
+  onViewActiveYears: jest.fn(),
   onNavigateToSettings: jest.fn(),
   openAddModal: jest.fn(),
   currentMargin: 2000,
@@ -54,7 +55,8 @@ describe('Header', () => {
 
   it.each([
     ['dashboard', 'Dashboard'],
-    ['year', 'CALENDAR YEAR'],
+    ['years', 'ACTIVE YEARS'],
+    ['year', 'CALENDAR YEAR [2026]'],
     ['month', 'MONTH'],
     ['food', 'FOOD BUDGET'],
     ['settings', 'SYSTEM SETTINGS']
@@ -76,6 +78,17 @@ describe('Header', () => {
     expect(rendered.props.onBackToYear).toHaveBeenCalledTimes(1);
     expect(rendered.props.onNavigateToSettings).toHaveBeenCalledTimes(1);
     expect(rendered.props.openAddModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the active-years control immediately to the right of home in year view', () => {
+    const rendered = renderHeader(buildProps({ currentView: 'year' }));
+    root = rendered.root;
+    const buttons = Array.from(rendered.container.querySelectorAll('button'));
+
+    expect(buttons[0].getAttribute('aria-label')).toBe('Return to dashboard');
+    expect(buttons[1].getAttribute('aria-label')).toBe('View active years');
+    act(() => buttons[1].click());
+    expect(rendered.props.onViewActiveYears).toHaveBeenCalledTimes(1);
   });
 
   it('hides navigation and add controls on dashboard and settings as appropriate', () => {

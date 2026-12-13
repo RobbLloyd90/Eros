@@ -1,6 +1,5 @@
 import type { BiometricCredential, UserProfile } from '../types';
 
-/** Reads the profile's biometric setup, including profiles saved before the field was renamed. */
 export const getBiometricCredential = (user: UserProfile | null | undefined): BiometricCredential | null => {
   if (!user) return null;
   if (user.biometricCredential) return user.biometricCredential;

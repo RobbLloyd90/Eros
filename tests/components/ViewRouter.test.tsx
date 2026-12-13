@@ -6,6 +6,7 @@ let mockView = 'dashboard';
 jest.mock('../../src/context/AppStateContext', () => ({ useAppState: () => ({ view: mockView }) }));
 jest.mock('../../src/components/Dashboard', () => ({ Dashboard: () => <div>DASHBOARD VIEW</div> }));
 jest.mock('../../src/components/YearView', () => ({ YearView: () => <div>YEAR VIEW</div> }));
+jest.mock('../../src/components/ActiveYearsView', () => ({ ActiveYearsView: () => <div>ACTIVE YEARS VIEW</div> }));
 jest.mock('../../src/components/MonthLedger', () => ({ MonthLedger: () => <div>MONTH VIEW</div> }));
 jest.mock('../../src/components/FoodView', () => ({ FoodView: () => <div>FOOD VIEW</div> }));
 jest.mock('../../src/components/SettingsView', () => ({ SettingsView: () => <div>SETTINGS VIEW</div> }));
@@ -19,6 +20,7 @@ describe('ViewRouter', () => {
 
   it.each([
     ['dashboard', 'DASHBOARD VIEW'],
+    ['years', 'ACTIVE YEARS VIEW'],
     ['year', 'YEAR VIEW'],
     ['month', 'MONTH VIEW'],
     ['food', 'FOOD VIEW'],
