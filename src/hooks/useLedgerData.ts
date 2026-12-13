@@ -16,11 +16,9 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
   const [ledger, setLedger] = useState<GlobalLedger>({});
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth() + 1);
-  // The budget cycle resolved at login (including the post-payday rollover). currentYear/Month
-  // follow whatever month the user browses to; this is where the dashboard returns to.
+ 
   const [homePeriod, setHomePeriod] = useState(() => ({ year: new Date().getFullYear(), month: new Date().getMonth() + 1 }));
 
-  // Stable identities matter: useCurrentUserEffect lists these setters as dependencies.
   const setHomeYear = useCallback((year: number) => {
     setCurrentYear(year);
     setHomePeriod((prev) => (prev.year === year ? prev : { ...prev, year }));
@@ -59,7 +57,6 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
   }
   const activeData = { ...rawMonthData, outflows: processedOutflows };
 
-  // Returns whether anything was saved, so callers can keep the form open on rejected input.
   const handleModalSave = (modal: ModalState): boolean => {
     if (!modal.name) return false;
     if (modal.isGoal || modal.bladeId === 'goals') {
@@ -133,9 +130,6 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     return true;
   };
 
-  // Removes the entry from this month onward (month keys sort lexicographically, so string
-  // comparison works); past months keep their historical record. Also tombstones the id so
-  // carryover effects don't immediately re-inject it back from the still-intact prior month.
   const handleRemoveEntry = (bladeId: 'inflows' | 'outflows' | 'savings' | 'debt', id: string) => {
     setLedger((prev) => {
       const updated: GlobalLedger = {};
@@ -159,8 +153,6 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     });
   };
 
-  // Removes the goal from this month onward only, and tombstones the id so it isn't re-carried
-  // forward from the still-intact prior month; past months keep their historical record.
   const handleRemoveGoal = (id: string) => {
     setLedger((prev) => {
       const updated: GlobalLedger = {};
@@ -176,7 +168,6 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     });
   };
 
-  // Merges spreadsheet rows into their months (skipping rows that already exist) and reports what changed.
   const importEntries = (months: Record<string, ImportedMonth>): ImportSummary => {
     const stamp = Date.now();
     let sequence = 0;
@@ -185,7 +176,6 @@ export const useLedgerData = (currentUser: UserProfile | null) => {
     return summary;
   };
 
-  // Strips the goal from every month in the ledger, past and future.
   const handleRemoveGoalEverywhere = (id: string) => {
     setLedger((prev) => {
       const updated: GlobalLedger = {};

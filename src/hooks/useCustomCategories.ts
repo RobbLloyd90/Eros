@@ -14,10 +14,6 @@ const CATEGORY_ALIASES: Partial<Record<CategoryScope, Record<string, string>>> =
   savings: SAVINGS_CATEGORY_ALIASES
 };
 
-/**
- * Preset + user-created categories for one picker (food budget, incoming, outgoing, or savings), saved
- * per user profile. Removing a category only hides it from the picker; entries keep their value.
- */
 export const useCustomCategories = (scope: CategoryScope) => {
   const { currentUser, updateCustomCategories } = useAuth();
   const presets = PRESET_CATEGORIES[scope];

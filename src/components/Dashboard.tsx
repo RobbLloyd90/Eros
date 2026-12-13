@@ -8,7 +8,6 @@ import { ChartWidget } from './dashboard/ChartWidget';
 import { getLabelFontFamily, getMonoFontFamily } from '../utils/themeUtils';
 import { useAppState } from '../context/AppStateContext';
 
-// --- NEW: Internal component to handle the blurring and hold-to-reveal interaction ---
 const PrivacyRow = ({ label, value, mode, tStyle, theme }: { label: string, value: number, mode: PrivacyMode, tStyle: any, theme: ThemeType }) => {
   const [isRevealed, setIsRevealed] = useState(false);
 
@@ -73,13 +72,10 @@ export const Dashboard: React.FC = () => {
   let debtTotal = 0;
 
   if (activeMonthData) {
-  // 1. Safely calculate food total, enforcing Number types
     foodTotal = (activeMonthData.food || []).reduce((sum, f) => sum + (Number(f.price) || 0), 0);
     
-    // 2. Use optional chaining (?.) to prevent crashes if 'data' is missing
     inflowTotal = (activeMonthData.data?.inflows || []).reduce((sum, e) => sum + (Number(e.actual) || 0), 0);
     
-    // 3. CRITICAL FIX: Add the Food Total to the Outgoings metric so the Dashboard is accurate!
     const standardOutflows = (activeMonthData.data?.outflows || []).reduce((sum, e) => sum + (Number(e.actual) || 0), 0);
     outflowTotal = standardOutflows + foodTotal; 
     
@@ -124,12 +120,10 @@ export const Dashboard: React.FC = () => {
               <span style={{ fontSize: '12px', fontWeight: 'bold', color: tStyle.colors.primary, fontFamily: getLabelFontFamily(theme) }}>£{outflowTotal.toFixed(2)}</span>
             </div>
             
-            {/* The Private Metrics */}
             <PrivacyRow label="Savings" value={savingsTotal} mode={savingsPrivacy} tStyle={tStyle} theme={theme} />
             <PrivacyRow label="Credit" value={debtTotal} mode={creditPrivacy} tStyle={tStyle} theme={theme} />
           </div>
           
-          {/* UPDATED: Moved the click event and animations specifically to this button */}
           <motion.div 
             whileTap={{ scale: 0.95 }}
             onClick={onNavigateToCurrentMonth}

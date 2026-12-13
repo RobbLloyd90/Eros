@@ -9,7 +9,6 @@ const formatMonth = (monthKey: string) => {
   return `${MONTH_NAMES[Number(month) - 1]} ${year}`;
 };
 
-/** Turns a parse result + merge summary into a short message plus per-sheet/row detail lines. */
 export const describeImport = (parsed: ParsedWorkbook, summary: ImportSummary | null): ImportStatus => {
   const details = [
     ...parsed.skippedSheets.map(({ sheet, reason }) => `Skipped sheet "${sheet}": ${reason}`),
@@ -39,7 +38,6 @@ export const describeImport = (parsed: ParsedWorkbook, summary: ImportSummary | 
   return { tone: hasProblems || changed === 0 ? 'warning' : 'success', message: parts.join(' '), details };
 };
 
-/** Reads an .xlsx workbook and imports its Incoming/Outgoings/Savings/Credit Debt/Food Budget sheets. */
 export const useSpreadsheetImport = (importEntries: (months: Record<string, ImportedMonth>) => ImportSummary) => {
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -47,7 +45,6 @@ export const useSpreadsheetImport = (importEntries: (months: Record<string, Impo
   const importFile = async (file: File) => {
     setIsImporting(true);
     try {
-      // Loaded on demand so the parser isn't part of the app's startup bundle.
       const { default: readXlsxFile } = await import('read-excel-file/browser');
       const sheets = await readXlsxFile(file);
       const parsed = parseWorkbook(sheets);

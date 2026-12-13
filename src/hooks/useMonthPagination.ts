@@ -10,7 +10,6 @@ export const swipeVariants = {
   exit: (direction: number) => ({ zIndex: 0, x: direction < 0 ? 300 : -300, opacity: 0 })
 };
 
-/** Shared month-to-month swipe/pagination behaviour used by MonthLedger and FoodView. */
 export function useMonthPagination(
   currentMonth: number,
   currentYear: number,

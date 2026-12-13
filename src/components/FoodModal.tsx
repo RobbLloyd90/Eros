@@ -77,16 +77,6 @@ export const FoodModal: React.FC<FoodModalProps> = ({ modal, setModal, theme, tS
         />
 
         <div>
-          <label htmlFor="food-store" style={labelStyle as any}>STORE NAME</label>
-          <input
-            id="food-store"
-            style={inputStyle}
-            placeholder="Coffee Shop"
-            value={modal.store}
-            onChange={(e) => setModal({ ...modal, store: e.target.value })}
-          />
-        </div>
-        <div>
           <label htmlFor="food-item" style={labelStyle as any}>ITEM DESCRIPTION</label>
           <input
             id="food-item"
@@ -94,6 +84,16 @@ export const FoodModal: React.FC<FoodModalProps> = ({ modal, setModal, theme, tS
             placeholder="Coffee Beans"
             value={modal.item}
             onChange={(e) => setModal({ ...modal, item: e.target.value })}
+          />
+        </div>
+        <div>
+          <label htmlFor="food-store" style={labelStyle as any}>STORE NAME</label>
+          <input
+            id="food-store"
+            style={inputStyle}
+            placeholder="Coffee Shop"
+            value={modal.store}
+            onChange={(e) => setModal({ ...modal, store: e.target.value })}
           />
         </div>
 

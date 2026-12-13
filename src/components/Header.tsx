@@ -45,7 +45,6 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <div style={{ padding: '24px 16px 16px 16px', flexShrink: 0, ...tStyle.header }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-        {/* Navigation & Telemetry Layout */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           {currentView !== 'dashboard' && (
             <button
@@ -76,7 +75,6 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
-        {/* Actions Menu */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           {currentView !== 'settings' && (
             <button
@@ -114,7 +112,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Structural Telemetry */}
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
         <div>
           <div

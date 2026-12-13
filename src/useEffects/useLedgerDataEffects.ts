@@ -6,10 +6,6 @@ import type { GlobalLedger, UserProfile, SavingsEntry, DebtEntry, Goal } from '.
 import { getPreviousMonthKey } from './useRecurringEntriesEffect';
 import { debtIdentity, savingsIdentity } from '../utils/accountIdentity';
 
-/**
- * Initializes the ledger data for the current user and handles the rollover 
- * logic if the final paycheck of the month has cleared.
- */
 export function useCurrentUserEffect(
   currentUser: UserProfile | null,
   setLedger: React.Dispatch<React.SetStateAction<GlobalLedger>>,
@@ -63,10 +59,6 @@ export function useCurrentUserEffect(
   }, [currentUser, setLedger, setCurrentYear, setCurrentMonth]);
 }
 
-/**
- * Silently tracks totals for savings, debt, net worth, and accrued interests 
- * across the entire ledger for logging and debugging.
- */
 export function useTrackingEngineEffect(ledger: GlobalLedger) {
   useEffect(() => {
     let totalSav = 0; let totalDbt = 0; let totalIntGained = 0; let totalCont = 0; let monthlyIntAccrued = 0;
@@ -85,9 +77,6 @@ export function useTrackingEngineEffect(ledger: GlobalLedger) {
   }, [ledger]);
 }
 
-/**
- * Automatically saves the ledger to the database whenever it changes.
- */
 export function useSaveLedgerEffect(
   ledger: GlobalLedger, 
   currentUser: UserProfile | null
@@ -99,14 +88,6 @@ export function useSaveLedgerEffect(
   }, [ledger, currentUser]);
 }
 
-/**
- * Rolls each savings account's ending balance forward into the next month it's viewed
- * (identity + id are preserved so Goal.linkedSavings keeps pointing at the same account).
- * Contribution only carries forward if the account has "recurring contribution" enabled;
- * interest earned resets to 0 unless "fixed interest rate" is enabled, in which case it's
- * recalculated from the new starting balance. Like recurring entries, it reads the latest earlier
- * month with data, so unticking "recurring contribution" stops future contributions only.
- */
 export function useSavingsCarryoverEffect(
   currentUser: UserProfile | null,
   ledger: GlobalLedger,
